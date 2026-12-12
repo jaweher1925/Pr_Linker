@@ -1,0 +1,11 @@
+﻿Pair set,Method,Pairs,Real fixes,Pairs kept,Fixes kept (TP),Non-fixes kept (FP),Fixes missed (FN),Non-fixes dropped (TN),Precision,Precision 95% CI,Recall,Recall 95% CI,F1
+270 pairs (100 agent PRs),R3 (linker alone),270,10,270,10,260,0,0,3.7,1.8-6.7,100.0,69.2-100.0,0.07
+270 pairs (100 agent PRs),R3 + Rule 4,270,10,67,9,58,1,202,13.4,6.3-24.0,90.0,55.5-99.7,0.23
+270 pairs (100 agent PRs),R3 + LLM judge Opus 4.8,270,10,17,9,8,1,252,52.9,27.8-77.0,90.0,55.5-99.7,0.67
+270 pairs (100 agent PRs),R3 + LLM judge Sonnet 5.5,270,10,13,10,3,0,257,76.9,46.2-95.0,100.0,69.2-100.0,0.87
+570 pairs (200 agent PRs),R3 (linker alone),570,20,570,20,550,0,0,3.5,2.2-5.4,100.0,83.2-100.0,0.07
+570 pairs (200 agent PRs),R3 + Rule 4,570,20,133,18,115,2,435,13.5,8.2-20.5,90.0,68.3-98.8,0.24
+"Sample 1 (N001-N050, 50 PRs)",R3 (linker alone),120,5,120,5,115,0,0,4.2,1.4-9.5,100.0,47.8-100.0,0.08
+"Sample 1 (N001-N050, 50 PRs)",R3 + Rule 4,120,5,30,5,25,0,90,16.7,5.6-34.7,100.0,47.8-100.0,0.29
+"Sample 2 (T001-T150, 150 PRs)",R3 (linker alone),450,15,450,15,435,0,0,3.3,1.9-5.4,100.0,78.2-100.0,0.06
+"Sample 2 (T001-T150, 150 PRs)",R3 + Rule 4,450,15,103,13,90,2,345,12.6,6.9-20.6,86.7,59.5-98.3,0.22

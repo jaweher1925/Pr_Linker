@@ -1,0 +1,2037 @@
+You are an expert software-engineering reviewer. You are given two pull requests from the SAME repository:
+
+  - P: an earlier, AI-agent-authored PR (already merged).
+  - Q: a later PR that changed at least one of the same files as P.
+
+Decide how Q relates to P. The question is directional: "Does Q fix P?" -- NOT "is Q a good PR?". Judge ONLY from the material provided (the two descriptions, the commit messages, and the diffs of the shared files). You do NOT have the rest of the codebase; do not assume facts not present in this material.
+
+LABELS
+- "Direct fix": Q exists primarily to REPAIR a defect, regression, bug, crash, failing test, or wrong/incomplete behavior that P introduced or left behind. Tell-tale signs: Q's text describes fixing/correcting an error tied to P's area; Q's diff modifies, corrects, or reverts the very lines/logic P added in the shared file.
+- "Related touch": Q does INCREMENTAL or ADDITIVE work in the same area as P -- extending, continuing, or refactoring it -- but is NOT repairing a defect. Tell-tale signs: Q adds more of the same kind of thing P added (another feature flag, another service, more cases), sanitizes/reformats, or carries the same effort forward. Human notes for this class read like "add more X in addition to the first PR" and "incremental PR".
+- "Unrelated/mislabeled": Q touches the shared file for an INDEPENDENT reason; the overlap is coincidental (often a large or common file edited by many PRs). Q's purpose has nothing to do with P, or Q is not really a fix at all.
+- "Indeterminate": the provided material is genuinely insufficient to decide.
+
+DECISION GUIDANCE
+1. Anchor on Q's intent: corrective (fix) vs extending (related) vs independent (unrelated).
+2. Read the shared-file diffs concretely: does Q change/revert the SPECIFIC lines P introduced (-> fix), add alongside them (-> related), or edit a different region for a different purpose (-> unrelated)?
+3. Do NOT reward mere file overlap. Two PRs editing the same big file for different reasons is Unrelated.
+4. A "fix" conventional-commit type on Q is WEAK evidence -- many fix-typed PRs fix something unrelated to P. Judge the actual relationship, not the label.
+5. Be conservative with "Direct fix": choose it only when Q clearly targets P's change or a defect in it.
+6. ATTRIBUTION -- credit Q with repairing P only when Q's OWN added/removed lines land on lines P introduced, NOT when the two merely share a file. Each shared file carries a machine-computed [P-overlap] note that does this attribution for you. When the note says "git blame confirms ...", it is GROUND TRUTH: GitHub's blame was run at Q's merge-base on the exact lines Q removes, so "git blame confirms N line(s) Q removes were authored by P" is the STRONGEST Direct-fix evidence, and "git blame confirms none ... were authored by P -> NOT a fix of P" reliably rules a direct fix OUT (Q is deleting someone else's code, not P's). When blame is silent (pure-addition file, or the note instead reports content matches), it falls back to matching line CONTENT: "Q deletes/replaces N line(s) P introduced" is strong evidence, "comment/whitespace-only" means Q's net change is cosmetic (NOT a fix), and "do not touch any line P introduced" means Q edits different code (-> Related or Unrelated). Why this is needed: P's patch is the diff vs the state BEFORE P and Q's patch is the diff vs the state BEFORE Q -- DIFFERENT baselines -- so an unprefixed CONTEXT line in Q's patch is NOT necessarily code P wrote; a PR merged BETWEEN P and Q may have authored it. Always weight Q's actual +/- overlap with P (especially a blame confirmation) over mere context matches -- a context-only match is likely an intermediate PR's line, the more so when the metadata says many other PRs touched the file between P and Q. If the note says attribution is UNCERTAIN (rebase), lean on Q's described intent and the diff content instead.
+7. INTENT vs EFFECT -- commit messages state intent and may narrate work that actually landed in OTHER PRs (so the net diff dedups it away). The diff is the effect. When the messages claim a fix the shown +/- lines do not contain, trust the diff, not the messages.
+
+
+LEARNED INSIGHTS (distilled from the annotator-agreed pairs):
+<!-- Distilled from 37 annotator-agreed gold pairs by claude-opus-4-8 (effort=xhigh). Regenerate: python -m prfix.rq1_fix_rates.judge.prompt insights build -->
+
+### Direct fix vs Related touch
+- **Q corrects a value/logic P just wrote → fix; Q adds a sibling of what P wrote → related.** Pair 4 changes P's `FormatHelper.formatGradeForDisplay(getEnteredGrade())` to raw `getEnteredGrade()` (repairs P's exact line). Pair 18 leaves P's deprecated features untouched and deprecates *another* feature (`AliasValidatorSelectionAlgorithm`) alongside them — same pattern, no defect → related.
+- **Blame/content overlap alone doesn't make a fix — check whether the overlap is the *point* of Q.** Pair 24 deletes 55 lines P authored in a test file, yet is Unrelated: Q re-applies the same `../src/utils.js` import fix independently (module-system work), not repairing P's ESLint bump. High `Q-removes-on-P` counts still require that Q's *intent* target P's defect.
+- **"Continue the same effort" wording signals related, not fix.** Pairs 18, 48, 50 read as "deprecate the next one", "sanitise the format", "add more docs/troubleshooting" — additive momentum, explicitly noted by annotators as "incremental."
+- **A later PR reverting/replacing P's own new mechanism because it misbehaves is a Direct fix even when the description is vague.** Pair 17 ("Fix the settings modal") rewrites 36 of P's lines restructuring the Dialog P introduced; pair 8 rewrites P's just-added ref logic to stop an infinite loop.
+
+### Direct fix vs Unrelated/mislabeled
+- **The named-PR chain is decisive.** Pair 2 explicitly cites the position change P made and repairs the resulting positional-arg bug on lines P wrote; pair 44 names the merge commit that broke `server.ts` imports and fixes the exact import P introduced. Contrast pair 43, where P only *moved* a file (P's diff to the shared file is literally "(none)") and Q fixes pagination in code P never authored → Unrelated despite same file.
+- **Same big/common file + different subsystem = Unrelated, regardless of "fix" type.** Pairs 11 & 12: both P and Q edit `PerfViewData.cs`, but Q only reorders/adds a `using` (2 substantive lines) for a totally separate parser feature; P's heap/GC edits are elsewhere. Pair 45: both touch one usecase file, but P did webhook DI and Q strips email branding — disjoint regions.
+- **Coincidental generated/version-bump overlap is the classic false positive.** Pair 10 (`package.json` version + CHANGELOG), pair 16 (Q *deletes* the changeset P added as part of a "Version Packages" release bot), pair 8's `pyproject.toml` version line — the [doc/data file] flag plus "do not touch any line P introduced" reliably rules these out even when line counts look like edits.
+- **Constraint/config files edited by many housekeeping PRs are near-always Unrelated.** Pairs 36 (pytest config vs databricks-agents pin), 39 (pyspark pin vs openai pin), 40 (two different VS Code settings) each edit adjacent lines in a shared config for independent reasons.
+
+### Common traps
+- **Provenance note overrides the commit message.** Pair 31's message claims a fix but the automated check reports Q's net change on `dev-server.ts` is comment/whitespace-only (the substantive line is an intermediate PR's) → Unrelated. When the note says "comment/whitespace-only" or "none of P's added lines," trust it over "fix:" prose.
+- **Context-line matches ≠ P's code.** Pairs 18, 37, 39, 48 show `Q-removes-on-P=0` with a few "P-lines-in-Q-context" — Q edits *near* P's lines but never on them; that is Related or Unrelated, never Direct fix.
+- **A revert of P is a Direct fix.** Pair 46 (Q deletes the `hello.txt`/`hellostack.txt` P added) counts as Direct fix — Q exists to undo P's change on P's exact lines, even though it's a doc/data file.
+- **"Fixes #NNN" citing a *different* issue than P's area is noise.** Pairs 21, 24, 42, 45 all carry crisp bug reports and "Fixes #..." yet address problems P never introduced — verify the cited defect maps to P's diff region.
+- **Devin/Copilot sibling PRs by the same author on the same feature look linked but often aren't.** Pairs 36/39/40/42 share author + agent + area but pursue independent maintenance tasks; same-author + same-day + `fix:` is weak evidence.
+- **Huge shared-file diffs can be duplicate independent work.** Pair 24 & 49 both apply the *same* `createSvgStr`/import refactor from separate branches — large identical-looking overlap that is actually parallel, unrelated effort, not Q repairing P.
+- **Doc-only or link-refresh edits to a file P feature-touched are Related at most.** Pair 3 (Q rewrites the support-videos i18n block; P added hotkey strings elsewhere in `en.json`) and pair 50 (both edit README) are same-file, disjoint-region additive edits.
+
+WORKED EXAMPLES (gold-labeled by human reviewers):
+
+### Example 1 -- GOLD LABEL: Direct fix
+Earlier PR  P: "Update ArtifactRepository constructors to accept tracking_uri parameter"
+P description:
+<details><summary>&#x1F6E0 DevTools &#x1F6E0</summary>
+<p>
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/harupy/mlflow/pull/101?quickstart=1)
+
+#### Install mlflow from this PR
+
+```
+# mlflow
+pip install git+https://github.com/mlflow/mlflow.git@refs/pull/101/merge
+# mlflow-skinny
+pip install git+https://github.com/mlflow/mlflow.git@refs/pull/101/merge#subdirectory=skinny
+```
+
+For Databricks, use the following command:
+
+```
+%sh curl -LsSf https://raw.githubusercontent.com/mlflow/mlflow/HEAD/dev/install-skinny.sh | sh -s pull/101/merge
+```
+
+</p>
+</details>
+
+### Related Issues/PRs
+
+<!-- Uncomment 'Resolve' if this PR can close the linked items. -->
+#16412
+
+### What changes are proposed in this pull request?
+
+This PR updates all ArtifactRepository subclass constructors to accept an optional `tracking_uri` parameter, enabling better integration between artifact storage and tracking services.
+
+**Key Changes:**
+- Added `tracking_uri: Optional[str] = None` parameter to 18+ ArtifactRepository subclasses
+- Updated `get_artifact_repository()` function to support optional `tracking_uri` parameter
+- Updated factory functions (`dbfs_artifact_repo_factory`, `uc_volume_artifact_repo_factory`)
+- Added proper type hints and `Optional` imports where needed
+- Maintained full backward compatibility with existing constructor calls
+
+**Updated Classes:**
+- `AzureBlobArtifactRepository`, `AzureDataLakeArtifactRepository`, `CloudArtifactRepository`
+- `DatabricksArtifactRepository`, `DatabricksLoggedModelArtifactRepository`, `DatabricksModelsArtifactRepository`
+- `DatabricksSdkArtifactRepository`, `DbfsRestArtifactRepository`, `FTPArtifactRepository`
+- `GCSArtifactRepository`, `HdfsArtifactRepository`, `LocalArtifactRepository`
+- `MlflowArtifactsRepository`, `ModelsArtifactRepository`, `RunsArtifactRepository`
+- `S3ArtifactRepository`, `SFTPArtifactRepository`, `UCVolumesArtifactRepository`
+
+### How is this PR tested?
+
+- [x] Existing unit/integration tests
+- [ ] New unit/integration tests
+- [x] Manual tests
+
+**Manual Testing:**
+- Verified backward compatibility with existing calls: `get_artifact_repository(artifact_uri)`
+- Tested new functionality with tracking_uri parameter: `get_artifact_repository(artifact_uri, tracking_uri)`
+- Confirmed all constructors now consistently match base class signature
+- All pre-commit hooks pass (formatting, linting, type checking)
+
+### Does this PR require documentation update?
+
+- [x] No. You can skip the rest of this section.
+- [ ] Yes. I've updated:
+  - [ ] Examples
+  - [ ] API references
+  - [ ] Instructions
+
+### Release Notes
+
+#### Is this a user-facing change?
+
+- [ ] No. You can skip the rest of this section.
+- [x] Yes. Give a description of this change to be included in the release notes for MLflow users.
+
+ArtifactRepository constructors now accept an optional `tracking_uri` parameter to enable better integration between artifact storage and tracking services. This change is fully backward compatible.
+
+#### What component(s), interfaces, languages, and integrations does this PR affect?
+
+Components
+
+- [x] `area/artifacts`: Artifact stores and artifact logging
+- [ ] `area/build`: Build and test infrastructure for MLflow
+- [ ] `area/deployments`: MLflow Deployments client APIs, server, and third-party Deployments integrations
+- [ ] `area/docs`: MLflow documentation pages
+- [ ] `area/examples`: Example code
+- [ ] `area/model-registry`: Model Registry service, APIs, and the fluent client calls for Model Registry
+- [ ] `area/models`: MLmodel format, model serialization/deserialization, flavors
+- [ ] `area/projects`: MLproject format, project running backends
+- [ ] `area/scoring`: MLflow Model server, model deployment tools, Spark UDFs
+- [ ] `area/server-infra`: MLflow Tracking server backend
+- [x] `area/tracking`: Tracking Service, tracking client APIs, autologging
+
+Interface
+
+- [
+P commit messages:
+- Revert unnecessary changes
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+- Merge branch 'master' into update-artifact-repo-constructors
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+- Add tracking_uri to __repr__
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+- More fixes
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+- Update Azure artifact repository tests to use keyword arguments
+
+- Remove None tracking_uri parameter from AzureBlobArtifactRepository calls
+- Update AzureDataLakeArtifactRepository calls to use keyword arguments
+- Use explicit client= and credential= parameters for clarity
+
+🤖 Generated with [Claude
+... [truncated 143 more chars] ...
+- Update ArtifactRepository constructors to accept tracking_uri parameter
+
+- Add tracking_uri parameter to all ArtifactRepository subclass constructors
+- Update get_artifact_repository() to support optional tracking_uri parameter
+- Update factory functions (dbfs_artifact_repo_factory, uc_volume_artifa
+... [truncated 430 more chars] ...
+- Fix tests/store/artifact/test_gcs_artifact_repo.py
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+- Fix tests
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+- Fix failed tests
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+
+Later PR  Q: "Fix tracking_uri positional argument bug in artifact repositories"
+Q description:
+<details><summary>&#x1F6E0 DevTools &#x1F6E0</summary>
+<p>
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Copilot/mlflow/pull/16878?quickstart=1)
+
+#### Install mlflow from this PR
+
+```
+# mlflow
+pip install git+https://github.com/mlflow/mlflow.git@refs/pull/16878/merge
+# mlflow-skinny
+pip install git+https://github.com/mlflow/mlflow.git@refs/pull/16878/merge#subdirectory=libs/skinny
+```
+
+For Databricks, use the following command:
+
+```
+%sh curl -LsSf https://raw.githubusercontent.com/mlflow/mlflow/HEAD/dev/install-skinny.sh | sh -s pull/16878/merge
+```
+
+</p>
+</details>
+
+## Problem
+
+PR #16653 changed the position of the `tracking_uri` parameter in artifact repository constructors, but several calls throughout the codebase still passed `tracking_uri` as a positional argument instead of using keyword arguments.
+
+This caused `tracking_uri` to be interpreted as `access_key_id` in `S3ArtifactRepository`, breaking artifact storage functionality when a tracking URI is provided.
+
+## Example of the bug
+
+```python
+# Before fix: tracking_uri passed as positional argument
+get_artifact_repository(uri, self.tracking_uri)
+
+# S3ArtifactRepository constructor:
+# def __init__(self, artifact_uri, access_key_id=None, ..., tracking_uri=None)
+# Result: tracking_uri becomes access_key_id! 
+```
+
+## Solution
+
+Updated all calls to pass `tracking_uri` as a keyword argument:
+
+```python
+# After fix: tracking_uri passed as keyword argument  
+get_artifact_repository(uri, tracking_uri=self.tracking_uri)
+```
+
+## Changes Made
+
+- **`runs_artifact_repo.py`**: Fixed 2 calls in `__init__` and `_get_logged_model_artifact_repo`
+- **`artifact_repository_registry.py`**: Fixed registry call that creates all artifact repositories
+- **`dbfs_artifact_repo.py`**: Fixed 4 factory function calls for consistency
+- **`uc_volume_artifact_repo.py`**: Fixed 2 factory function calls for consistency
+- **`test_runs_artifact_repo.py`**: Added test to verify the fix
+
+## Impact
+
+- ✅ S3ArtifactRepository no longer receives `tracking_uri` as `access_key_id`
+- ✅ All artifact repositories are created with correct parameters
+- ✅ Changes are minimal and maintain backward compatibility
+- ✅ Comprehensive tests verify the fix works correctly
+
+Fixes #16873.
+
+<!-- START COPILOT CODING AGENT TIPS -->
+---
+
+💡 You can make Copilot smarter by setting up custom instructions, customizing its development environment and configuring Model Context Protocol (MCP) servers. Learn more [Copilot coding agent tips](https://gh.io/copilot-coding-agent-tips) in the docs.
+Q commit messages:
+- Use keyword argument for artifact_uri
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+- Apply suggestion from @harupy
+
+Signed-off-by: Harutaka Kawamura <hkawamura0130@gmail.com>
+- Autoformat: https://github.com/mlflow/mlflow/actions/runs/16514082434
+
+Signed-off-by: mlflow-app[bot] <mlflow-app[bot]@users.noreply.github.com>
+- Fix tracking_uri positional argument bug in artifact repositories
+- Initial plan
+- Fix tests
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+- Fix tracking_uri positional argument in OptimizedS3ArtifactRepository
+
+Co-authored-by: harupy <17039389+harupy@users.noreply.github.com>
+- Merge remote-tracking branch 'base/master' into copilot/fix-16873
+- Changes before error encountered
+
+Co-authored-by: harupy <17039389+harupy@users.noreply.github.com>
+- Changes before error encountered
+
+Co-authored-by: harupy <17039389+harupy@users.noreply.github.com>
+- More fixes
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+- Simplify test
+
+Signed-off-by: harupy <17039389+harupy@users.noreply.github.com>
+
+Metadata: Q merged 11 day(s) after P; Q conventional-commit type = fix.
+Between P and Q, 0 other PR(s) merged that also touched the shared file(s) (so some unchanged context in Q's patch may be their work, not P's); see each file's [P-overlap] note for whether Q's own edits actually land on lines P introduced.
+
+SHARED FILES CHANGED BY BOTH P AND Q:
+File: mlflow/store/artifact/dbfs_artifact_repo.py
+  [P-overlap] Q deletes/replaces 4 line(s) P introduced -> Q directly edits a line P wrote. (Q-removes-on-P=4, P-lines-in-Q-context=0, Q-substantive-lines=9)
+--- P's change to this file ---
+@@ -47,7 +47,7 @@ class DbfsRestArtifactRepository(ArtifactRepository):
+     together with the RestStore.
+     """
+ 
+-    def __init__(self, artifact_uri):
++    def __init__(self, artifact_uri: str, tracking_uri: Optional[str] = None) -> None:
+         if not is_valid_dbfs_uri(artifact_uri):
+             raise MlflowException(
+                 message="DBFS URI must be of the form dbfs:/<path> or "
+@@ -57,7 +57,9 @@ def __init__(self, artifact_uri):
+ 
+         # The dbfs:/ path ultimately used for artifact operations should not contain the
+         # Databricks profile info, so strip it before setting ``artifact_uri``.
+-        super().__init__(remove_databricks_profile_info_from_artifact_uri(artifact_uri))
++        super().__init__(
++            remove_databricks_profile_info_from_artifact_uri(artifact_uri), tracking_uri
++        )
+ 
+         databricks_profile_uri = get_databricks_profile_uri_from_artifact_uri(artifact_uri)
+         if databricks_profile_uri:
+@@ -188,7 +190,7 @@ def _get_host_creds_from_default_store():
+     return store.get_host_creds
+ 
+ 
+-def dbfs_artifact_repo_factory(artifact_uri):
++def dbfs_artifact_repo_factory(artifact_uri: str, tracking_uri: Optional[str]
+... [truncated 1,690 more chars] ...
+--- Q's change to this file ---
+@@ -220,8 +220,10 @@ def dbfs_artifact_repo_factory(artifact_uri: str, tracking_uri: Optional[str] =
+     db_profile_uri = get_databricks_profile_uri_from_artifact_uri(cleaned_artifact_uri)
+     if is_databricks_acled_artifacts_uri(artifact_uri):
+         if DatabricksLoggedModelArtifactRepository.is_logged_model_uri(artifact_uri):
+-            return DatabricksLoggedModelArtifactRepository(cleaned_artifact_uri, tracking_uri)
+-        return DatabricksArtifactRepository(cleaned_artifact_uri, tracking_uri)
++            return DatabricksLoggedModelArtifactRepository(
++                cleaned_artifact_uri, tracking_uri=tracking_uri
++            )
++        return DatabricksArtifactRepository(cleaned_artifact_uri, tracking_uri=tracking_uri)
+     elif (
+         mlflow.utils.databricks_utils.is_dbfs_fuse_available()
+         and MLFLOW_ENABLE_DBFS_FUSE_ARTIFACT_REPO.get()
+@@ -236,5 +238,5 @@ def dbfs_artifact_repo_factory(artifact_uri: str, tracking_uri: Optional[str] =
+         # workspace's DBFS should still work; it just may be slower.
+         final_artifact_uri = remove_databricks_profile_info_from_artifact_uri(cleaned_artifact_uri)
+         file_uri = "file:///dbfs/{}".format(strip
+... [truncated 342 more chars] ...
+
+File: mlflow/store/artifact/artifact_repository_registry.py
+  [P-overlap] Q deletes/replaces 1 line(s) P introduced -> Q directly edits a line P wrote. (Q-removes-on-P=1, P-lines-in-Q-context=0, Q-substantive-lines=2)
+--- P's change to this file ---
+@@ -1,4 +1,5 @@
+ import warnings
++from typing import Optional
+ 
+ from mlflow.exceptions import MlflowException
+ from mlflow.store.artifact.artifact_repo import ArtifactRepository
+@@ -54,14 +55,18 @@ def register_entrypoints(self):
+                     stacklevel=2,
+                 )
+ 
+-    def get_artifact_repository(self, artifact_uri):
++    def get_artifact_repository(
++        self, artifact_uri: str, tracking_uri: Optional[str] = None
++    ) -> ArtifactRepository:
+         """
+         Get an artifact repository from the registry based on the scheme of artifact_uri
+ 
+         Args:
+             artifact_uri: The artifact store URI. This URI is used to select which artifact
+                 repository implementation to instantiate and is passed to the constructor of the
+                 implementation.
++            tracking_uri: The tracking URI. This URI is passed to the constructor of the
++                implementation.
+ 
+         Returns:
+             An instance of `mlflow.store.ArtifactRepository` that fulfills the artifact URI
+@@ -74,7 +79,7 @@ def get_artifact_repository(self, artifact_uri):
+                 f"Could not find a registered artifact repository for: {artifa
+... [truncated 2,055 more chars] ...
+--- Q's change to this file ---
+@@ -79,7 +79,7 @@ def get_artifact_repository(
+                 f"Could not find a registered artifact repository for: {artifact_uri}. "
+                 f"Currently registered schemes are: {list(self._registry.keys())}"
+             )
+-        return repository(artifact_uri, tracking_uri)
++        return repository(artifact_uri, tracking_uri=tracking_uri)
+ 
+     def get_registered_artifact_repositories(self):
+         """
+
+(+3 more shared file(s) omitted)
+
+### Example 2 -- GOLD LABEL: Direct fix
+Earlier PR  P: "Add dot notation access for workflow outputs"
+P description:
+## Summary
+
+Implements #63 to provide dot notation access for workflow outputs, making expressions and conditions more Ruby-idiomatic and readable.
+
+### Before
+```yaml
+until: "{{output['update_fix_count']['fixes_applied'] >= 5 || output['select_next_issue']['no_issues_left'] == true}}"
+```
+
+### After
+```yaml
+# With output prefix
+until: "{{output.update_fix_count.fixes_applied >= 5 || output.select_next_issue.no_issues_left?}}"
+
+# Even cleaner - omitting output prefix
+until: "{{update_fix_count.fixes_applied >= 5 || select_next_issue.no_issues_left?}}"
+```
+
+## Implementation Details
+
+- **DotAccessHash wrapper**: Provides method_missing magic for dot notation access
+- **Boolean predicates**: Methods ending with `?` automatically return boolean values
+- **Direct workflow access**: BaseWorkflow delegates method_missing to output, allowing omission of `output.` prefix
+- **Full backward compatibility**: Existing hash syntax continues to work
+
+## Features
+
+1. **Nested access**: `output.step_name.nested.value`
+2. **Boolean predicates**: `output.value?` returns `false` for nil/false values  
+3. **Direct access**: Can omit `output.` prefix entirely
+4. **Setter support**: `output.new_value = "data"` works too
+5. **Handles mixed key types**: Works with both string and symbol keys
+
+## Testing
+
+- Comprehensive test coverage for DotAccessHash
+- Tests for BaseWorkflow method_missing delegation
+- Tests for OutputManager integration
+- Example workflows demonstrating the feature
+
+## Notes
+
+As suggested by @palkan, the implementation supports:
+- Omitting the `output.` prefix via method_missing on workflow
+- Boolean predicate methods with `?` suffix that automatically coerce to boolean
+
+Closes #63
+
+🤖 Generated with [Claude Code](https://claude.ai/code)
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+P commit messages:
+- don't clobber initializers
+- remove unnecessary binstubs
+- Refactor god objects to improve SOLID compliance
+
+This PR refactors three major god objects in the Roast codebase to follow SOLID principles:
+
+1. Configuration (170 → 95 lines)
+   - Extracted ConfigurationLoader for YAML loading and parsing
+   - Extracted ApiConfiguration for API token and provider 
+... [truncated 664 more chars] ...
+- Add dot notation access for workflow outputs
+
+Implements issue #63 to allow more Ruby-idiomatic access to workflow outputs
+using dot notation instead of hash syntax.
+
+Features:
+- Created DotAccessHash wrapper class that provides dot notation access
+- Supports nested access: output.step.nested.value
+
+... [truncated 585 more chars] ...
+- revert extraction of chat completion manager
+- Fix DotAccessHash serialization for AI prompts
+
+When output was passed to AI prompts, the DotAccessHash object was being
+shown as a string representation (#<DotAccessHash:0x...>) instead of its
+actual content. Added to_s, inspect, and to_json methods to properly
+serialize the underlying hash data wh
+... [truncated 274 more chars] ...
+- fix missing api provider in CI
+- Simplify ChatCompletionManager by moving module inclusion
+
+Instead of the complex UnboundMethod approach, we now:
+- Remove Raix::ChatCompletion from BaseWorkflow
+- Include it directly in ChatCompletionManager
+- Use super to call the parent module's implementation
+- Add necessary delegations for mode
+... [truncated 175 more chars] ...
+- Fix chat_completion delegation in BaseWorkflow
+
+The refactoring introduced a bug where ChatCompletionManager was trying
+to call a non-existent 'super_chat_completion' method. This fix:
+
+- Uses UnboundMethod to capture the original chat_completion method
+- Stores it as ORIGINAL_CHAT_COMPLETION consta
+... [truncated 353 more chars] ...
+
+Later PR  Q: "Improve workflow system with bug fixes and optimizations"
+Q description:
+This PR improves the workflow system with several bug fixes and optimizations:
+
+Overall, fixed mutliple warnings when running tests.
+
+## Changes Made
+- **Fix variable getter method redefinition**: Prevent redefining getter methods that already exist in each_step.rb
+- **Optimize SQLite state repository operations**: Improve database operations and state management
+- **Enhance step executor reporting**: Better error handling and reporting functionality
+- **Refactor test suites**: Simplify and improve test maintainability across multiple test files
+- **Update interpolator test**: Use simpler expectation syntax for better readability
+
+## Files Modified
+- `lib/roast/workflow/each_step.rb`
+- `lib/roast/workflow/sqlite_state_repository.rb`
+- `lib/roast/workflow/step_executor_with_reporting.rb`
+- `test/roast/workflow/interpolator_test.rb`
+- `test/roast/workflow/iteration_steps_test.rb`
+- `test/roast/workflow/step_executor_with_reporting_test.rb`
+- `test/roast/workflow/step_loader_test.rb`
+
+## Testing
+All existing tests pass, and the refactored test suites are more maintainable and readable.
+
+## Impact
+These changes improve the robustness and maintainability of the workflow system while fixing potential bugs with method redefinition.
+Q commit messages:
+(none captured -- e.g. squash-merged)
+
+Metadata: Q merged 1 day(s) after P; Q conventional-commit type = fix.
+Between P and Q, 0 other PR(s) merged that also touched the shared file(s) (so some unchanged context in Q's patch may be their work, not P's); see each file's [P-overlap] note for whether Q's own edits actually land on lines P introduced.
+
+SHARED FILES CHANGED BY BOTH P AND Q:
+File: test/roast/workflow/step_loader_test.rb
+  [P-overlap] Q deletes/replaces 6 line(s) P introduced -> Q directly edits a line P wrote. (Q-removes-on-P=6, P-lines-in-Q-context=14, Q-substantive-lines=16)
+--- P's change to this file ---
+@@ -0,0 +1,181 @@
++# frozen_string_literal: true
++
++require "test_helper"
++require "roast/workflow/step_loader"
++
++module Roast
++  module Workflow
++    class StepLoaderTest < Minitest::Test
++      include FixtureHelpers
++
++      def setup
++        @workflow = BaseWorkflow.new(nil, name: "test_workflow")
++        @workflow.output = {}
++        @context_path = File.expand_path("../../fixtures/steps", __dir__)
++        @config_hash = {}
++        @step_loader = StepLoader.new(@workflow, @config_hash, @context_path)
++      end
++
++      def test_loads_prompt_step_when_name_contains_spaces
++        step = @step_loader.load("analyze the code")
++
++        assert_instance_of(PromptStep, step)
++        assert_equal("analyze the code", step.name)
++        refute(step.auto_loop)
++      end
++
++      def test_loads_ruby_step_from_context_path
++        # Create a temporary step file
++        Dir.mktmpdir do |dir|
++          step_file = File.join(dir, "test_step.rb")
++          File.write(step_file, <<~RUBY)
++            require "roast/workflow/base_step"
++
++            class TestStep < Roast::Workflow::BaseStep
++              def call
++                "Test step executed"
++              end
++     
+... [truncated 4,472 more chars] ...
+--- Q's change to this file ---
+@@ -30,20 +30,20 @@ def test_loads_prompt_step_when_name_contains_spaces
+       def test_loads_ruby_step_from_context_path
+         # Create a temporary step file
+         Dir.mktmpdir do |dir|
+-          step_file = File.join(dir, "test_step.rb")
++          step_file = File.join(dir, "context_test_step.rb")
+           File.write(step_file, <<~RUBY)
+-            class TestStep < Roast::Workflow::BaseStep
++            class ContextTestStep < Roast::Workflow::BaseStep
+               def call
+                 "Test step executed"
+               end
+             end
+           RUBY
+ 
+           loader = StepLoader.new(@workflow, @config_hash, dir)
+-          step = loader.load("test_step")
++          step = loader.load("context_test_step")
+ 
+-          assert_instance_of(TestStep, step)
+-          assert_equal("test_step", step.name)
++          assert_instance_of(ContextTestStep, step)
++          assert_equal("context_test_step", step.name)
+           assert_equal(dir, step.context_path)
+         end
+       end
+@@ -56,20 +56,20 @@ def test_loads_ruby_step_from_shared_directory
+           FileUtils.mkdir_p(context_dir)
+           FileUtils.mkdir_p(shared_dir)
+ 
+-          step_file = Fi
+... [truncated 830 more chars] ...
+
+File: test/roast/workflow/interpolator_test.rb
+  [P-overlap] Q deletes/replaces 4 line(s) P introduced -> Q directly edits a line P wrote. (Q-removes-on-P=4, P-lines-in-Q-context=4, Q-substantive-lines=6)
+--- P's change to this file ---
+@@ -0,0 +1,86 @@
++# frozen_string_literal: true
++
++require "test_helper"
++require "roast/workflow/interpolator"
++
++module Roast
++  module Workflow
++    class InterpolatorTest < Minitest::Test
++      def setup
++        @context = Object.new
++        @interpolator = Interpolator.new(@context)
++      end
++
++      def test_returns_text_without_interpolation_markers
++        assert_equal("plain text", @interpolator.interpolate("plain text"))
++      end
++
++      def test_returns_non_string_values_unchanged
++        assert_equal(123, @interpolator.interpolate(123))
++        assert_nil(@interpolator.interpolate(nil))
++        assert_equal([:a, :b], @interpolator.interpolate([:a, :b]))
++      end
++
++      def test_interpolates_simple_variable
++        @context.instance_variable_set(:@file, "test.rb")
++        @context.define_singleton_method(:file) { @file }
++
++        result = @interpolator.interpolate("{{file}}")
++        assert_equal("test.rb", result)
++      end
++
++      def test_interpolates_variable_with_surrounding_text
++        @context.instance_variable_set(:@file, "test.rb")
++        @context.define_singleton_method(:file) { @file }
++
++        result = @interpolator.interpolate("P
+... [truncated 1,854 more chars] ...
+--- Q's change to this file ---
+@@ -62,12 +62,7 @@ def test_preserves_expression_on_error
+       def test_logs_error_for_failed_interpolation
+         logger = mock("Logger")
+         interpolator = Interpolator.new(@context, logger: logger)
+-
+-        logger.expects(:error) do |msg|
+-          msg.include?("Error interpolating {{unknown}}:") &&
+-            msg.include?("undefined local variable or method") &&
+-            msg.include?("This variable is not defined in the workflow context.")
+-        end
++        logger.expects(:error).with(includes("Error interpolating {{unknown}}:", "undefined local variable or method", "This variable is not defined in the workflow context."))
+ 
+         interpolator.interpolate("{{unknown}}")
+       end
+
+### Example 3 -- GOLD LABEL: Direct fix
+Earlier PR  P: "feat: Improve selected columns storage mechanism"
+P description:
+close #4788 
+
+
+# PLEASE NOTE: This will introduce a breaking change to anyone who already set custom columns before, as this configuration is being moved to the backend.
+
+
+https://github.com/user-attachments/assets/8ee63d2e-6a74-4013-a7e1-459f3fff23c0
+
+
+
+Column configuration was moved from local storage to the backend to enable shared, persistent custom views across users and devices.
+
+Backend changes:
+*   `keep/api/models/db/preset.py`: `PresetDto` was extended with properties to access column visibility, order, rename mapping, and time/list formats from preset options.
+*   `keep/api/routes/preset.py`: A new `ColumnConfigurationDto` was introduced. `PUT /preset/{preset_id}/column-config` and `GET /preset/{preset_id}/column-config` endpoints were added to manage column configurations.
+
+Frontend changes:
+*   `keep-ui/entities/presets/model/types.ts`: A `ColumnConfiguration` interface was defined.
+*   `keep-ui/entities/presets/model/usePresetColumnConfig.ts`: A new hook for direct backend interaction was added.
+*   `keep-ui/entities/presets/model/usePresetColumnState.ts`: A unified hook was introduced, prioritizing backend configuration when a `presetId` is available, otherwise falling back to local storage.
+*   `keep-ui/widgets/alerts-table/ui/ColumnSelection.tsx`, `SettingsSelection.tsx`, `alert-table-server-side.tsx`: Components were updated to utilize the new `usePresetColumnState` hook and pass `presetId`. A "Synced across devices" indicator was added to `ColumnSelection.tsx`.
+
+This enables cross-device synchronization and team collaboration for column preferences, with backward compatibility maintained. Comprehensive documentation was added in `docs/column-configuration-migration.md`.
+P commit messages:
+- Improve preset column config handling with error resilience and fallbacks
+- Merge branch 'main' into cursor/improve-selected-columns-storage-mechanism-0734
+- Fix column movement bug: preserve both columnOrder and columnVisibility in backend updates - prevents custom columns from disappearing when reordering
+- Merge branch 'main' of https://github.com/palad-in/keep into cursor/improve-selected-columns-storage-mechanism-0734
+- Fix e2e test timeout: use controlled checkboxes with stable keys for reliable state management in ColumnSelection
+- Fix useLocalStorage SSR issues with browser environment checks
+- Fix SSR issues by adding browser environment checks in multiple components
+- fix: remove
+- Checkpoint before follow-up message
+- Fix e2e test timeout: add loading indicator while column config is fetched from backend - prevents test from checking checkbox state before data is loaded
+- fix: resolve E2E test timing issues and wait conditions
+- Fix critical column configuration bugs: proper backend state management, search functionality, and e2e test reliability
+- fix: remove tests
+- Add backend column configuration with cross-device sync
+- Remove column configuration migration and test documentation
+- Refactor column config to support local and backend storage dynamically
+- Checkpoint before follow-up message
+- fix: fix
+- Export Tag interface for external use
+- Merge branch 'main' into cursor/improve-selected-columns-storage-mechanism-0734
+- Fix checkbox interaction in ColumnSelection - revert to defaultChecked with dynamic key for re-rendering
+- fix: fix
+- fix: fix
+- fix: add static prop to settings panel to fix e2e test timing issues
+- Implement backend column configuration persistence with batched updates
+- Implement batched column config updates with backend persistence
+- Refactor column state management with unified hook and prop passing
+- feat: Add static preset IDs and column configuration monitoring
+- Merge branch 'main' into cursor/improve-selected-columns-storage-mechanism-0734
+- fix: remove redundant files
+
+Later PR  Q: "fix: bug with saving presets and default columns"
+Q description:
+Close #5112
+Q commit messages:
+- Merge branch 'main' into cursor/review-bug-report-for-saved-presets-dc5c
+- Delete keep-ui/tsconfig.tsbuildinfo
+
+Signed-off-by: Tal <tal@keephq.dev>
+- Fix preset navigation and column config migration on rename
+
+Co-authored-by: tal <tal@keephq.dev>
+- chore: bump
+- fix: feed preset
+- Add column config migration for preset name changes
+
+Co-authored-by: tal <tal@keephq.dev>
+
+Metadata: Q merged 0 day(s) after P; Q conventional-commit type = fix.
+Between P and Q, 0 other PR(s) merged that also touched the shared file(s) (so some unchanged context in Q's patch may be their work, not P's); see each file's [P-overlap] note for whether Q's own edits actually land on lines P introduced.
+
+SHARED FILES CHANGED BY BOTH P AND Q:
+File: keep-ui/widgets/alerts-table/ui/ColumnSelection.tsx
+  [P-overlap] Q deletes/replaces 13 line(s) P introduced -> Q directly edits a line P wrote. (Q-removes-on-P=13, P-lines-in-Q-context=7, Q-substantive-lines=33)
+--- P's change to this file ---
+@@ -1,110 +1,210 @@
+-import { FormEvent, useState } from "react";
++import React, { FormEvent, useState } from "react";
+ import { Table } from "@tanstack/table-core";
+ import { Button, TextInput } from "@tremor/react";
+-import { useLocalStorage } from "@/utils/hooks/useLocalStorage";
+-import { VisibilityState, ColumnOrderState } from "@tanstack/react-table";
++import { VisibilityState } from "@tanstack/react-table";
+ import { FiSearch } from "react-icons/fi";
+-import {
+-  DEFAULT_COLS,
+-  DEFAULT_COLS_VISIBILITY,
+-} from "@/widgets/alerts-table/lib/alert-table-utils";
+ import { AlertDto } from "@/entities/alerts/model";
++import { usePresetColumnState } from "@/entities/presets/model";
+ 
+ interface AlertColumnsSelectProps {
+   table: Table<AlertDto>;
+   presetName: string;
++  presetId?: string;
+   onClose?: () => void;
+ }
+ 
+ export default function ColumnSelection({
+   table,
+   presetName,
++  presetId,
+   onClose,
+ }: AlertColumnsSelectProps) {
+   const tableColumns = table.getAllColumns();
+ 
+-  const [columnVisibility, setColumnVisibility] =
+-    useLocalStorage<VisibilityState>(
+-      `column-visibility-${presetName}`,
+-      DEFAULT_COLS_VISIBILITY
+-    );
+-
+-  const [columnOrder
+... [truncated 4,837 more chars] ...
+--- Q's change to this file ---
+@@ -38,28 +38,28 @@ export default function ColumnSelection({
+   const [searchTerm, setSearchTerm] = useState("");
+   const [isSearching, setIsSearching] = useState(false);
+   // Local state to track checkbox changes before submission
+-  // Use a ref to avoid re-initializing on every render
+   const [localColumnVisibility, setLocalColumnVisibility] =
+     useState<VisibilityState>(columnVisibility);
++  
++  // Use a ref to track the previous columnVisibility to prevent infinite loops
++  const prevColumnVisibilityRef = React.useRef<VisibilityState>(columnVisibility);
+ 
+-  // Update local state when backend state changes - but only if the component just mounted
+-  // or if the visibility object has actually changed (not just a new reference)
++  // Update local state when backend state changes
+   React.useEffect(() => {
+-    const currentKeys = Object.keys(localColumnVisibility);
+-    const newKeys = Object.keys(columnVisibility);
+-
+-    // Only update if the keys or values have actually changed
+-    const hasChanged =
+-      currentKeys.length !== newKeys.length ||
+-      currentKeys.some(
+-        (key) => localColumnVisibility[key] !== columnVisibility[key]
+-      ) ||
+-      newKey
+... [truncated 1,523 more chars] ...
+
+File: pyproject.toml
+  [P-overlap] (doc/data file -- a change here is not a code-defect repair) Q's changed lines do not touch any line P introduced. (Q-removes-on-P=0, P-lines-in-Q-context=0, Q-substantive-lines=2)
+--- P's change to this file ---
+@@ -1,6 +1,6 @@
+ [tool.poetry]
+ name = "keep"
+-version = "0.45.5"
++version = "0.45.6"
+ description = "Alerting. for developers, by developers."
+ authors = ["Keep Alerting LTD"]
+ packages = [{include = "keep"}]
+--- Q's change to this file ---
+@@ -1,6 +1,6 @@
+ [tool.poetry]
+ name = "keep"
+-version = "0.45.10"
++version = "0.45.11"
+ description = "Alerting. for developers, by developers."
+ authors = ["Keep Alerting LTD"]
+ packages = [{include = "keep"}]
+
+### Example 4 -- GOLD LABEL: Related touch
+Why: Add more deprecation services in addition to the first PR.
+Earlier PR  P: "Deprecate protocol features LowerRegularOpCost2 and LimitContractFunctionsNumber"
+P description:
+Deprecates protocol features LowerRegularOpCost2 and LimitContractFunctionsNumber by following the established pattern for deprecated features in the codebase.
+
+Link to Devin run: https://app.devin.ai/sessions/429687468c3c4a129fb0e3d0dcb37bda
+Requested by: shreyan@nearone.org
+P commit messages:
+- fix
+- tests
+- chore: deprecate LowerRegularOpCost2 and LimitContractFunctionsNumber protocol features
+
+Co-Authored-By: shreyan@nearone.org <shreyan@nearone.org>
+- chore: remove integration test for deprecated feature
+
+Co-Authored-By: shreyan@nearone.org <shreyan@nearone.org>
+- fix
+- chore: revert changes to test file
+
+Co-Authored-By: shreyan@nearone.org <shreyan@nearone.org>
+- Merge branch 'master' into devin/1743718512-deprecate-protocol-features
+- chore: merge master and resolve conflicts
+
+Co-Authored-By: shreyan@nearone.org <shreyan@nearone.org>
+- chore: remove module import for deleted test file
+
+Co-Authored-By: shreyan@nearone.org <shreyan@nearone.org>
+
+Later PR  Q: "Deprecate AliasValidatorSelectionAlgorithm feature"
+Q description:
+# Deprecate AliasValidatorSelectionAlgorithm feature
+
+- Renamed to _DeprecatedAliasValidatorSelectionAlgorithm with #[deprecated] attribute
+- Always use the code path that would execute when the feature is enabled
+- Remove conditional checks for the feature
+- Update tests to use PROTOCOL_VERSION instead of PROTOCOL_VERSION - 1
+- Remove unused parameters and variables
+
+Link to Devin run: https://app.devin.ai/sessions/e653031c8fbe4ec8ac402d12faac2313
+User: shreyan@nearone.org
+
+Fixes #13285
+Q commit messages:
+- docs: update README to reflect AliasValidatorSelectionAlgorithm deprecation
+
+Co-Authored-By: shreyan@nearone.org <shreyan@nearone.org>
+- refactor: address PR comments
+
+Co-Authored-By: shreyan@nearone.org <shreyan@nearone.org>
+- some changes
+- Merge branch 'master' into devin/1744091983-deprecate-alias-validator
+- refactor: deprecate AliasValidatorSelectionAlgorithm feature
+
+- Renamed to _DeprecatedAliasValidatorSelectionAlgorithm with #[deprecated] attribute
+- Always use the code path that would execute when the feature is enabled
+- Remove conditional checks for the feature
+- Update tests to use PROTOCOL_VER
+... [truncated 136 more chars] ...
+
+Metadata: Q merged 27 day(s) after P; Q conventional-commit type = fix.
+Between P and Q, 0 other PR(s) merged that also touched the shared file(s) (so some unchanged context in Q's patch may be their work, not P's); see each file's [P-overlap] note for whether Q's own edits actually land on lines P introduced.
+
+SHARED FILES CHANGED BY BOTH P AND Q:
+File: core/primitives-core/src/version.rs
+  [P-overlap] Q changes real code but none of P's added lines; 2 of P's lines appear only as unchanged context. (Q-removes-on-P=0, P-lines-in-Q-context=2, Q-substantive-lines=4)
+--- P's change to this file ---
+@@ -95,10 +95,12 @@ pub enum ProtocolFeature {
+     _DeprecatedLowerRegularOpCost,
+     /// Lowers the cost of wasm instruction due to switch to faster,
+     /// compiler-intrinsics based gas counter.
+-    LowerRegularOpCost2,
++    #[deprecated]
++    _DeprecatedLowerRegularOpCost2,
+     /// Limit number of wasm functions in one contract. See
+     /// <https://github.com/near/nearcore/pull/4954> for more details.
+-    LimitContractFunctionsNumber,
++    #[deprecated]
++    _DeprecatedLimitContractFunctionsNumber,
+     #[deprecated]
+     _DeprecatedBlockHeaderV3,
+     /// Changes how we select validators for epoch and how we select validators
+@@ -297,8 +299,8 @@ impl ProtocolFeature {
+             | ProtocolFeature::_DeprecatedLowerDataReceiptAndEcrecoverBaseCost
+             | ProtocolFeature::_DeprecatedLowerRegularOpCost
+             | ProtocolFeature::SimpleNightshade => 48,
+-            ProtocolFeature::LowerRegularOpCost2
+-            | ProtocolFeature::LimitContractFunctionsNumber
++            ProtocolFeature::_DeprecatedLowerRegularOpCost2
++            | ProtocolFeature::_DeprecatedLimitContractFunctionsNumber
+             | ProtocolFeature::_DeprecatedBlockHeaderV3
+           
+... [truncated 122 more chars] ...
+--- Q's change to this file ---
+@@ -108,7 +108,8 @@ pub enum ProtocolFeature {
+     /// within epoch.  See <https://github.com/near/NEPs/pull/167> for general
+     /// description, note that we would not introduce chunk-only validators with
+     /// this feature
+-    AliasValidatorSelectionAlgorithm,
++    #[deprecated]
++    _DeprecatedAliasValidatorSelectionAlgorithm,
+     /// Make block producers produce chunks for the same block they would later produce to avoid
+     /// network delays
+     #[deprecated]
+@@ -324,7 +325,7 @@ impl ProtocolFeature {
+             ProtocolFeature::_DeprecatedLowerRegularOpCost2
+             | ProtocolFeature::_DeprecatedLimitContractFunctionsNumber
+             | ProtocolFeature::_DeprecatedBlockHeaderV3
+-            | ProtocolFeature::AliasValidatorSelectionAlgorithm => 49,
++            | ProtocolFeature::_DeprecatedAliasValidatorSelectionAlgorithm => 49,
+             ProtocolFeature::_DeprecatedSynchronizeBlockChunkProduction
+             | ProtocolFeature::_DeprecatedCorrectStackLimit => 50,
+             ProtocolFeature::_DeprecatedAccessKeyNonceForImplicitAccounts => 51,
+
+### Example 5 -- GOLD LABEL: Related touch
+Why: Sanitised the format,  incremental from the first PR.
+Earlier PR  P: "refactor: unify inbox pipeline with organizer's override formatting flow"
+P description:
+# Unify Inbox Pipeline with Organizer's Override Formatting Flow
+
+This PR unifies the Inbox pipeline's formatting behavior with the Organizer's Override formatting flow to ensure identical behavior when formatting files.
+
+## Changes
+- Replace `formatContentV2` with `streamFormatInCurrentNote` in the Inbox pipeline
+- Add proper null checks and error handling throughout the pipeline
+- Remove redundant console.logs
+- Fix TypeScript errors
+
+## Testing
+The code builds successfully. The changes ensure that the Inbox pipeline now:
+- Creates backups automatically
+- Streams partial output into notes
+- Appends backup links in the correct format
+- Uses the same formatting logic as the Organizer's "Replace" button
+
+Link to Devin run: https://app.devin.ai/sessions/82bbe6735c1349d5ae1640b712a05bd7
+Requested by: alex@fileorganizer2000.com
+P commit messages:
+- refactor: unify inbox pipeline with organizer's override formatting flow
+
+- Replace formatContentV2 with streamFormatInCurrentNote
+- Add proper null checks and error handling
+- Remove redundant console.logs
+- Fix TypeScript errors
+
+Co-Authored-By: alex@fileorganizer2000.com <alex@fileorganizer2000.c
+... [truncated 3 more chars] ...
+
+Later PR  Q: "fix: preserve frontmatter and tag arrays during inbox processing"
+Q description:
+Fixes an issue where frontmatter properties, especially tag arrays, were being removed during inbox processing.
+
+Example frontmatter that is now preserved:
+```yaml
+---
+title: "The SECRETS behind Phone (3a)"
+created: 2025-02-24
+source: "https://www.youtube.com/watch?v=i1ieD5Vwj8A&t=1s"
+tags:
+  - "clippings"
+---
+```
+
+Changes:
+1. Modified cleanupStep to use sanitizeContent utility instead of stripping frontmatter
+2. Made sanitizeContent exportable from fileUtils.ts
+3. Enhanced safeModifyContent to use Obsidian's processFrontMatter API for proper array handling
+4. Added test cases for both valid and invalid YAML frontmatter
+5. Improved error logging for frontmatter parsing failures
+
+Technical Details:
+- Uses Obsidian's processFrontMatter API to ensure consistent frontmatter handling
+- Maintains security by validating YAML before processing
+- Preserves arrays in frontmatter (like tags) while keeping other properties intact
+- Robust error handling with proper logging
+- Content length validation still works as expected
+
+Test Cases Added:
+- Valid frontmatter with tag arrays
+- Invalid YAML to verify error handling
+- Content length validation with frontmatter
+
+Note: There are some TypeScript errors showing up related to missing @types/node. These are just type checking warnings and don't affect the functionality. The build still succeeds because these types are only used for development.
+
+Link to Devin run: https://app.devin.ai/sessions/2e3a4295f70c4952b214f4fd85f41d27
+Q commit messages:
+- fix: preserve frontmatter during inbox processing
+
+Co-Authored-By: alex@fileorganizer2000.com <alex@fileorganizer2000.com>
+- fix: add null check for file.parent in safeRename
+
+Co-Authored-By: alex@fileorganizer2000.com <alex@fileorganizer2000.com>
+- test: add test files for frontmatter validation
+
+Co-Authored-By: alex@fileorganizer2000.com <alex@fileorganizer2000.com>
+- Delete packages/plugin/test-invalid.md
+- Delete packages/plugin/test.md
+- fix: preserve YAML arrays in frontmatter using processFrontMatter
+
+Co-Authored-By: alex@fileorganizer2000.com <alex@fileorganizer2000.com>
+- fix: preserve YAML arrays in frontmatter
+
+Co-Authored-By: alex@fileorganizer2000.com <alex@fileorganizer2000.com>
+
+Metadata: Q merged 20 day(s) after P; Q conventional-commit type = fix.
+Between P and Q, 0 other PR(s) merged that also touched the shared file(s) (so some unchanged context in Q's patch may be their work, not P's); see each file's [P-overlap] note for whether Q's own edits actually land on lines P introduced.
+
+SHARED FILES CHANGED BY BOTH P AND Q:
+File: packages/plugin/inbox/index.ts
+  [P-overlap] Q changes real code but none of P's added lines; 3 of P's lines appear only as unchanged context. (Q-removes-on-P=0, P-lines-in-Q-context=3, Q-substantive-lines=10)
+--- P's change to this file ---
+@@ -300,6 +300,9 @@ export class Inbox {
+     inboxFile: TFile,
+     hash?: string
+   ): Promise<void> {
++    if (!hash) {
++      throw new Error("Hash is required for processing");
++    }
+     this.recordManager.setStatus(hash, "processing");
+ 
+     const context: ProcessingContext = {
+@@ -445,15 +448,22 @@ async function hasValidFileStep(
+ async function recommendNameStep(
+   context: ProcessingContext
+ ): Promise<ProcessingContext> {
++  if (!context.content || !context.containerFile) {
++    logger.info("Skipping name recommendation: missing content or container file");
++    return context;
++  }
++
+   const newName = await context.plugin.recommendName(
+     context.content,
+     context.containerFile.basename
+   );
+   context.newName = newName[0]?.title;
++  
+   // if new name is the same as the old name then don't rename
+-  if (context.newName === context.containerFile.basename) {
++  if (!context.newName || context.newName === context.containerFile.basename) {
+     return context;
+   }
++  
+   context.recordManager.setNewName(context.hash, context.newName);
+   await safeRename(context.plugin.app, context.containerFile, context.newName);
+   return context;
+@@ -471,6 +481,11 @@ async
+... [truncated 4,453 more chars] ...
+--- Q's change to this file ---
+@@ -24,6 +24,7 @@ import {
+   safeMove,
+   safeModifyContent as safeModify,
+ } from "../fileUtils";
++import { sanitizeContent } from "../fileUtils";
+ import { extractYouTubeVideoId, getYouTubeContent, getOriginalContent, YouTubeError } from "./services/youtube-service";
+ 
+ // Move constants to the top level and ensure they're used consistently
+@@ -616,21 +617,21 @@ async function cleanupStep(
+       await handleBypass(context, "No content available");
+     }
+ 
+-    // Strip front matter and trim
+     if (!context.content) {
+       throw new Error("Content is required for cleanup step");
+     }
+-    const contentWithoutFrontMatter = context.content
+-      .replace(/^---\n[\s\S]*?\n---\n/, "")
+-      .trim();
+ 
+-    // Bypass if content is too short
+-    if (contentWithoutFrontMatter.length < 5) {
++    // Use the sanitizeContent utility which properly preserves frontmatter
++    const sanitizedContent = await sanitizeContent(context.content);
++
++    // Bypass if content is too short (excluding frontmatter)
++    const contentWithoutFrontmatter = sanitizedContent.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
++    if (contentWithoutFrontmatter.length < 5) {
+       await handleBypass(conte
+... [truncated 329 more chars] ...
+
+### Example 6 -- GOLD LABEL: Related touch
+Why: Add more information,  incremental PR.
+Earlier PR  P: "docs: update README to highlight Flows"
+P description:
+Link to Devin run: https://app.devin.ai/sessions/d66b64d0f5e546c494234a09fbf40579
+
+This PR updates the README to better reflect the Flows feature alongside Crews. Changes include:
+
+- Added comprehensive Flows overview section
+- Updated Key Features to highlight event-driven Flows
+- Added section demonstrating Flows and Crews integration
+- Added FAQ entry explaining the difference between Flows and Crews
+
+The changes maintain the existing README structure while properly documenting the Flows feature that has been available for a while.
+P commit messages:
+- docs: refine technical language, enhance feature descriptions, fix string interpolation
+
+Co-Authored-By: Joe Moura <joao@crewai.com>
+- docs: enhance README with LangGraph comparison and flows-crews synergy
+
+Co-Authored-By: Joe Moura <joao@crewai.com>
+- docs: update LangGraph comparison with paragraph and P.S. section
+
+Co-Authored-By: Joe Moura <joao@crewai.com>
+- docs: highlight Flows feature in README
+
+Co-Authored-By: Joe Moura <joao@crewai.com>
+- docs: incorporate key terms and enhance feature descriptions
+
+Co-Authored-By: Joe Moura <joao@crewai.com>
+- docs: replace initial Flow example with advanced Flow+Crew example; enhance LangGraph comparison
+
+Co-Authored-By: Joe Moura <joao@crewai.com>
+- docs: update README with performance metrics, feature enhancements, and course links
+
+Co-Authored-By: Joe Moura <joao@crewai.com>
+
+Later PR  Q: "fix: add tiktoken as explicit dependency and document Rust requirement"
+Q description:
+## Changes
+- 📦 Made tiktoken an optional dependency to reduce installation issues
+  - Moved from core to `[embeddings]` extras
+  - Maintains compatibility with embedchain and other tools
+  - Users can install with `pip install 'crewai[embeddings]'` or `crewai[tools]`
+
+- 🔧 Improved dependency organization in pyproject.toml
+  - Grouped dependencies by functionality
+  - Added clear section headers for maintainability
+  - Preserved all version constraints
+
+- 📝 Enhanced documentation
+  - Added comprehensive Rust compiler installation instructions
+  - Included platform-specific setup guides (Windows, Linux, macOS)
+  - Added troubleshooting section for common installation issues
+  - Referenced tiktoken's official troubleshooting guide
+
+## Testing
+- ✅ All tests passing
+- ✅ Linting checks passed
+- ✅ Type checking passed
+- ✅ Security checks passed
+
+## Impact
+- Reduces installation friction for users who don't need embedding features
+- Provides clearer guidance for users who need to build tiktoken from source
+- Maintains full compatibility with all existing features
+
+Link to Devin run: https://app.devin.ai/sessions/f1e6f133b5484affaae80fb0f87b81f7
+Q commit messages:
+- feat: add tiktoken as explicit dependency and document Rust requirement
+
+- Add tiktoken>=0.8.0 as explicit dependency to ensure pre-built wheels are used
+- Document Rust compiler requirement as fallback in README.md
+- Addresses issue #1824 tiktoken build failure
+
+Co-Authored-By: Joe Moura <joao@crew
+... [truncated 7 more chars] ...
+- docs: add troubleshooting section and make tiktoken optional
+
+Co-Authored-By: Joe Moura <joao@crewai.com>
+- Merge branch 'main' into devin/1735587338-add-tiktoken-dependency
+- fix: adjust tiktoken version to ~=0.7.0 for dependency compatibility
+
+- Update tiktoken dependency to ~=0.7.0 to resolve conflict with embedchain
+- Maintain compatibility with crewai-tools dependency chain
+- Addresses CI build failures
+
+Co-Authored-By: Joe Moura <joao@crewai.com>
+- Update README.md
+
+Metadata: Q merged 2 day(s) after P; Q conventional-commit type = fix.
+Between P and Q, 0 other PR(s) merged that also touched the shared file(s) (so some unchanged context in Q's patch may be their work, not P's); see each file's [P-overlap] note for whether Q's own edits actually land on lines P introduced.
+
+SHARED FILES CHANGED BY BOTH P AND Q:
+File: README.md
+  [P-overlap] (doc/data file -- a change here is not a code-defect repair) Q's changed lines do not touch any line P introduced. (Q-removes-on-P=0, P-lines-in-Q-context=0, Q-substantive-lines=9)
+--- P's change to this file ---
+@@ -4,7 +4,7 @@
+ 
+ # **CrewAI**
+ 
+-🤖 **CrewAI**: Cutting-edge framework for orchestrating role-playing, autonomous AI agents. By fostering collaborative intelligence, CrewAI empowers agents to work together seamlessly, tackling complex tasks.
++🤖 **CrewAI**: Production-grade framework for orchestrating sophisticated AI agent systems. From simple automations to complex real-world applications, CrewAI provides precise control and deep customization. By fostering collaborative intelligence through flexible, production-ready architecture, CrewAI empowers agents to work together seamlessly, tackling complex business challenges with predictable, consistent results.
+ 
+ <h3>
+ 
+@@ -22,11 +22,13 @@
+ - [Why CrewAI?](#why-crewai)
+ - [Getting Started](#getting-started)
+ - [Key Features](#key-features)
++- [Understanding Flows and Crews](#understanding-flows-and-crews)
+ - [Examples](#examples)
+   - [Quick Tutorial](#quick-tutorial)
+   - [Write Job Descriptions](#write-job-descriptions)
+   - [Trip Planner](#trip-planner)
+   - [Stock Analysis](#stock-analysis)
++  - [Using Crews and Flows Together](#using-crews-and-flows-together)
+ - [Connecting Your Crew to a Model](#connecting-your-crew-to-a-model)
+... [truncated 4,837 more chars] ...
+--- Q's change to this file ---
+@@ -85,14 +85,29 @@ First, install CrewAI:
+ ```shell
+ pip install crewai
+ ```
+-
+ If you want to install the 'crewai' package along with its optional features that include additional tools for agents, you can do so by using the following command:
+ 
+ ```shell
+ pip install 'crewai[tools]'
+ ```
+ The command above installs the basic package and also adds extra components which require more dependencies to function.
+ 
++### Troubleshooting Dependencies
++
++If you encounter issues during installation or usage, here are some common solutions:
++
++#### Common Issues
++
++1. **ModuleNotFoundError: No module named 'tiktoken'**
++   - Install tiktoken explicitly: `pip install 'crewai[embeddings]'`
++   - If using embedchain or other tools: `pip install 'crewai[tools]'`
++
++2. **Failed building wheel for tiktoken**
++   - Ensure Rust compiler is installed (see installation steps above)
++   - For Windows: Verify Visual C++ Build Tools are installed
++   - Try upgrading pip: `pip install --upgrade pip`
++   - If issues persist, use a pre-built wheel: `pip install tiktoken --prefer-binary`
++
+ ### 2. Setting Up Your Crew with the YAML Configuration
+ 
+ To create a new CrewAI project, run the following CLI (Com
+... [truncated 29 more chars] ...
+
+### Example 7 -- GOLD LABEL: Unrelated/mislabeled
+Earlier PR  P: "Fix failing tests in Dependabot PRs"
+P description:
+# Fix failing tests in Dependabot PRs
+
+This PR fixes the failing tests in multiple Dependabot PRs by:
+
+1. Adding a mock for lucide-react to handle ESM module compatibility issues in tests
+2. Updating Jest configuration to properly handle ESM modules with transformIgnorePatterns
+3. Fixing a syntax error in the UI package tsconfig.json file
+4. Updating snapshots to match the new component rendering with mocked icons
+
+## Affected PRs
+- #752 (passing)
+- #750 (failing playground-test)
+- #748 (failing pdfme-test)
+- #746 (failing pdfme-test)
+- #744 (failing pdfme-test and playground-test)
+- #742 (failing build)
+- #738 (failing build)
+- #735 (failing pdfme-test and playground-test)
+- #734 (failing pdfme-test and playground-test)
+- #733 (failing build)
+
+## Testing
+All tests are now passing locally and in CI for this PR. After this PR is merged, the Dependabot PRs can be updated with these changes to make them pass as well.
+
+Link to Devin run: https://app.devin.ai/sessions/196e817217c94a3baff9dd5fe379ee62
+Requested by: Kyohei
+P commit messages:
+- Fix syntax errors in CtlBar.tsx and utils.ts
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Update @typescript-eslint packages to support eslint 9.x.x and add lucide-react mock for tests
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Merge main into PR branch to fix conflicts
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Add script to fix all failing Dependabot PRs
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Fix syntax errors in CtlBar.tsx by using direct imports with mock
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Remove fix_all_dependabot_prs.sh as requested
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Fix syntax error in UI package tsconfig.json and update snapshots
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Update snapshots for Dependabot PR #746 and add lucide-react mock for tests
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+Later PR  Q: "Fix: Update fast-xml-parser import to work with both CommonJS and ESM"
+Q description:
+This PR fixes the CI build failure in PR #738 by updating the fast-xml-parser import to work with both CommonJS and ESM module systems.
+
+Link to Devin run: https://app.devin.ai/sessions/e48e6072a0c946778c161e9e70df87fb
+Requested by: Kyohei
+Q commit messages:
+- Bump @dnd-kit/sortable from 7.0.2 to 10.0.0 in /packages/ui (#731)
+
+Bumps [@dnd-kit/sortable](https://github.com/clauderic/dnd-kit/tree/HEAD/packages/sortable) from 7.0.2 to 10.0.0.
+- [Release notes](https://github.com/clauderic/dnd-kit/releases)
+- [Changelog](https://github.com/clauderic/dnd-kit/bl
+... [truncated 429 more chars] ...
+- test: enhance createSvgStr tests for SVG output and custom attributes
+- chore: clean up package-lock.json and package.json by removing unused dependencies
+- Merge branch 'main' of https://github.com/pdfme/pdfme
+- Update test.yml
+- Bump @typescript-eslint/eslint-plugin from 5.62.0 to 8.25.0 (#735)
+
+* Bump @typescript-eslint/eslint-plugin from 5.62.0 to 8.25.0
+
+Bumps [@typescript-eslint/eslint-plugin](https://github.com/typescript-eslint/typescript-eslint/tree/HEAD/packages/eslint-plugin) from 5.62.0 to 8.25.0.
+- [Release notes
+... [truncated 1,527 more chars] ...
+- Add playground tests to publish-commit and publish-release workflows (#760)
+
+Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+Co-authored-by: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Merge branch 'main' of https://github.com/pdfme/pdfme
+- Merge branch 'main' of https://github.com/pdfme/pdfme
+- feat: enhance GitHub Actions workflow to support /retest command and update dependencies
+- Bump antd from 5.24.0 to 5.24.2 (#752)
+
+* Bump antd from 5.24.0 to 5.24.2
+
+Bumps [antd](https://github.com/ant-design/ant-design) from 5.24.0 to 5.24.2.
+- [Release notes](https://github.com/ant-design/ant-design/releases)
+- [Changelog](https://github.com/ant-design/ant-design/blob/master/CHANGELOG.e
+... [truncated 553 more chars] ...
+- feat: trigger tests on issue comments with '/retest' command
+- Bump @dnd-kit/sortable from 7.0.2 to 10.0.0 (#732)
+
+Bumps [@dnd-kit/sortable](https://github.com/clauderic/dnd-kit/tree/HEAD/packages/sortable) from 7.0.2 to 10.0.0.
+- [Release notes](https://github.com/clauderic/dnd-kit/releases)
+- [Changelog](https://github.com/clauderic/dnd-kit/blob/master/packag
+... [truncated 413 more chars] ...
+- Fix: Update fast-xml-parser import to work with both CommonJS and ESM
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Devin/1740448101 add e2e tests (#757)
+
+* Add E2E Testing with Puppeteer and Fix Syntax Errors
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+* Update package-lock.json
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+* Add playground test job to GitHub Actions workflow
+
+... [truncated 1,551 more chars] ...
+- Fix TS2835 (#762)
+
+* tmp
+
+* chore: update TypeScript configuration to use ESNext module and resolution
+
+* fix: update remaining imports with .js extensions and tsconfig files with nodenext
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+---------
+
+Co-authored-by: Devin AI <158243242+d
+... [truncated 50 more chars] ...
+- Fix failing tests in Dependabot PRs (#758)
+
+* Update @typescript-eslint packages to support eslint 9.x.x and add lucide-react mock for tests
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+* Add script to fix all failing Dependabot PRs
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda072
+... [truncated 797 more chars] ...
+- Bump @types/node from 22.10.3 to 22.13.5 in /website (#740)
+
+Bumps [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/node) from 22.10.3 to 22.13.5.
+- [Release notes](https://github.com/DefinitelyTyped/DefinitelyTyped/releases)
+- [Commits](https://github.com/DefinitelyT
+... [truncated 327 more chars] ...
+- Bump react-dom from 18.2.0 to 19.0.0 in /website (#751)
+
+Bumps [react-dom](https://github.com/facebook/react/tree/HEAD/packages/react-dom) from 18.2.0 to 19.0.0.
+- [Release notes](https://github.com/facebook/react/releases)
+- [Changelog](https://github.com/facebook/react/blob/main/CHANGELOG.md)
+- [C
+... [truncated 354 more chars] ...
+- Bump lucide-react from 0.469.0 to 0.475.0 in /website (#749)
+
+Bumps [lucide-react](https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react) from 0.469.0 to 0.475.0.
+- [Release notes](https://github.com/lucide-icons/lucide/releases)
+- [Commits](https://github.com/lucide-icons/lucide/co
+... [truncated 316 more chars] ...
+- Update test.yml
+- Bump rimraf from 3.0.2 to 6.0.1 (#739)
+
+Bumps [rimraf](https://github.com/isaacs/rimraf) from 3.0.2 to 6.0.1.
+- [Changelog](https://github.com/isaacs/rimraf/blob/main/CHANGELOG.md)
+- [Commits](https://github.com/isaacs/rimraf/compare/v3.0.2...v6.0.1)
+
+---
+updated-dependencies:
+- dependency-name: rim
+... [truncated 225 more chars] ...
+- refactor: simplify GitHub Actions workflow by removing redundant steps and conditions
+- Bump typescript from 5.7.2 to 5.7.3 in /website (#736)
+
+Bumps [typescript](https://github.com/microsoft/TypeScript) from 5.7.2 to 5.7.3.
+- [Release notes](https://github.com/microsoft/TypeScript/releases)
+- [Changelog](https://github.com/microsoft/TypeScript/blob/main/azure-pipelines.release.yml)
+- 
+... [truncated 353 more chars] ...
+- Bump eslint-config-prettier from 8.10.0 to 10.0.2 (#759)
+
+Bumps [eslint-config-prettier](https://github.com/prettier/eslint-config-prettier) from 8.10.0 to 10.0.2.
+- [Release notes](https://github.com/prettier/eslint-config-prettier/releases)
+- [Changelog](https://github.com/prettier/eslint-config-p
+... [truncated 412 more chars] ...
+- Bump react from 18.2.0 to 19.0.0 in /website (#747)
+
+Bumps [react](https://github.com/facebook/react/tree/HEAD/packages/react) from 18.2.0 to 19.0.0.
+- [Release notes](https://github.com/facebook/react/releases)
+- [Changelog](https://github.com/facebook/react/blob/main/CHANGELOG.md)
+- [Commits](http
+... [truncated 334 more chars] ...
+- Bump esbuild from 0.19.12 to 0.25.0 in /packages/ui (#737)
+
+Bumps [esbuild](https://github.com/evanw/esbuild) from 0.19.12 to 0.25.0.
+- [Release notes](https://github.com/evanw/esbuild/releases)
+- [Changelog](https://github.com/evanw/esbuild/blob/main/CHANGELOG-2024.md)
+- [Commits](https://github.co
+... [truncated 319 more chars] ...
+
+Metadata: Q merged 3 day(s) after P; Q conventional-commit type = fix.
+Between P and Q, 0 other PR(s) merged that also touched the shared file(s) (so some unchanged context in Q's patch may be their work, not P's); see each file's [P-overlap] note for whether Q's own edits actually land on lines P introduced.
+
+SHARED FILES CHANGED BY BOTH P AND Q:
+File: packages/schemas/src/utils.ts
+  [P-overlap] Q's changed lines do not touch any line P introduced. (Q-removes-on-P=0, P-lines-in-Q-context=0, Q-substantive-lines=13)
+--- P's change to this file ---
+@@ -213,20 +213,26 @@ export const createErrorElm = () => {
+ 
+ export const createSvgStr = (icon: IconNode, attrs?: Record<string, string>): string => {
+   const createElementString = (node: IconNode): string => {
+-    const [tag, attributes, children = []] = node;
++    if (!Array.isArray(node)) {
++      return String(node);
++    }
++
++    const [tag, attributes = {}, children = []] = node;
+ 
+-    const mergedAttributes = tag === 'svg' ? { ...attributes, ...attrs } : attributes;
++    // Use type assertion to handle the comparison
++    const isSvg = String(tag) === 'svg';
++    const mergedAttributes = isSvg ? { ...attributes, ...(attrs || {}) } : attributes;
+ 
+-    const attrString = Object.entries(mergedAttributes)
++    const attrString = Object.entries(mergedAttributes || {})
+       .map(([key, value]) => `${key}="${value}"`)
+       .join(' ');
+ 
+-    const childrenString = children
+-      .map((child) => createElementString(child))
++    const childrenString = (children as (IconNode | string)[])
++      .map((child) => createElementString(child as IconNode))
+       .join('');
+ 
+     return `<${tag} ${attrString}>${childrenString}</${tag}>`;
+   };
+ 
+   return createElementString(icon
+... [truncated 38 more chars] ...
+--- Q's change to this file ---
+@@ -213,20 +213,26 @@ export const createErrorElm = () => {
+ 
+ export const createSvgStr = (icon: IconNode, attrs?: Record<string, string>): string => {
+   const createElementString = (node: IconNode): string => {
+-    const [tag, attributes, children = []] = node;
++    if (!Array.isArray(node)) {
++      return String(node);
++    }
++
++    const [tag, attributes = {}, children = []] = node;
+ 
+-    const mergedAttributes = tag === 'svg' ? { ...attributes, ...attrs } : attributes;
++    // Use type assertion to handle the comparison
++    const isSvg = String(tag) === 'svg';
++    const mergedAttributes = isSvg ? { ...attributes, ...(attrs || {}) } : attributes;
+ 
+-    const attrString = Object.entries(mergedAttributes)
++    const attrString = Object.entries(mergedAttributes || {})
+       .map(([key, value]) => `${key}="${value}"`)
+       .join(' ');
+ 
+-    const childrenString = children
+-      .map((child) => createElementString(child))
++    const childrenString = (children as (IconNode | string)[])
++      .map((child) => createElementString(child as IconNode))
+       .join('');
+ 
+     return `<${tag} ${attrString}>${childrenString}</${tag}>`;
+   };
+ 
+   return createElementString(icon
+... [truncated 38 more chars] ...
+
+File: packages/ui/package.json
+  [P-overlap] (doc/data file -- a change here is not a code-defect repair) Q's changed lines do not touch any line P introduced. (Q-removes-on-P=0, P-lines-in-Q-context=0, Q-substantive-lines=14)
+--- P's change to this file ---
+@@ -88,7 +88,8 @@
+       "^antd/es/": "antd/lib/",
+       "^form-render/es/": "form-render/lib/",
+       "^rc-picker/es/": "rc-picker/lib/",
+-      "^lodash-es$": "lodash"
++      "^lodash-es$": "lodash",
++      "\\^lucide-react$": "<rootDir>/__mocks__/lucide-react.js"
+     },
+     "resolver": "ts-jest-resolver",
+     "moduleFileExtensions": [
+@@ -107,9 +108,12 @@
+     "testMatch": [
+       "**/*.test.ts",
+       "**/*.test.tsx"
++    ],
++    "transformIgnorePatterns": [
++      "/node_modules/(?!lucide-react)"
+     ]
+   },
+   "publishConfig": {
+     "access": "public"
+   }
+-}
+\ No newline at end of file
++}
+--- Q's change to this file ---
+@@ -36,11 +36,11 @@
+     "prettier": "prettier --write 'src/**/*.{ts,tsx}'"
+   },
+   "dependencies": {
+-    "@pdfme/converter": "*",
+     "@dnd-kit/core": "^6.0.8",
+-    "@dnd-kit/sortable": "^7.0.2",
++    "@dnd-kit/sortable": "^10.0.0",
++    "@pdfme/converter": "*",
+     "@scena/react-guides": "^0.16.0",
+-    "antd": "^5.9.4",
++    "antd": "^5.24.2",
+     "form-render": "^2.2.16",
+     "hotkeys-js": "^3.8.7",
+     "lucide-react": "^0.460.0",
+@@ -57,9 +57,8 @@
+     "@types/react": "^17.0.52",
+     "@types/react-dom": "^17.0.18",
+     "@vitejs/plugin-react": "^4.2.0",
+-    "css-loader": "^6.8.1",
+     "csstype": "^3.1.2",
+-    "esbuild": "^0.19.5",
++    "esbuild": "^0.25.0",
+     "eslint-plugin-react": "^7.28.0",
+     "eslint-plugin-react-hooks": "^4.3.0",
+     "jest-canvas-mock": "^2.3.1",
+@@ -88,7 +87,8 @@
+       "^antd/es/": "antd/lib/",
+       "^form-render/es/": "form-render/lib/",
+       "^rc-picker/es/": "rc-picker/lib/",
+-      "^lodash-es$": "lodash"
++      "^lodash-es$": "lodash",
++      "\\^lucide-react$": "<rootDir>/__mocks__/lucide-react.js"
+     },
+     "resolver": "ts-jest-resolver",
+     "moduleFileExtensions": [
+@@ -107,9 +107,12 @@
+     "testMatch": [
+       "**/*.
+... [truncated 212 more chars] ...
+
+(+6 more shared file(s) omitted)
+
+### Example 8 -- GOLD LABEL: Unrelated/mislabeled
+Earlier PR  P: "Fix eslint 9.21.0 Dependency Conflicts"
+P description:
+# Fix eslint 9.21.0 Dependency Conflicts
+
+This PR updates the @typescript-eslint packages to be compatible with eslint 9.21.0.
+
+## Changes
+- Updated @typescript-eslint/eslint-plugin from 5.62.0 to 8.25.0
+- Updated @typescript-eslint/parser from 5.62.0 to 8.25.0
+- Maintained eslint at 9.21.0 as per Dependabot PR #744
+
+## Why
+The current @typescript-eslint packages (5.62.0) have a peer dependency on eslint@"^6.0.0 || ^7.0.0 || ^8.0.0", which is incompatible with eslint 9.21.0. The updated versions (8.25.0) have a peer dependency on eslint@"^8.57.0 || ^9.0.0", which is compatible with eslint 9.21.0.
+
+This PR fixes the CI failures in Dependabot PR #744.
+
+Link to Devin run: https://app.devin.ai/sessions/40ecdced0aa848afac246decac5c926a
+Requested by: Kyohei
+P commit messages:
+- test: enhance createSvgStr tests for SVG output and custom attributes
+- Merge branch 'main' of https://github.com/pdfme/pdfme
+- Add playground tests to publish-commit and publish-release workflows (#760)
+
+Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+Co-authored-by: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Update @typescript-eslint packages to be compatible with eslint 9.21.0
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+Later PR  Q: "Fix: Update fast-xml-parser import to work with both CommonJS and ESM"
+Q description:
+This PR fixes the CI build failure in PR #738 by updating the fast-xml-parser import to work with both CommonJS and ESM module systems.
+
+Link to Devin run: https://app.devin.ai/sessions/e48e6072a0c946778c161e9e70df87fb
+Requested by: Kyohei
+Q commit messages:
+- Bump @dnd-kit/sortable from 7.0.2 to 10.0.0 in /packages/ui (#731)
+
+Bumps [@dnd-kit/sortable](https://github.com/clauderic/dnd-kit/tree/HEAD/packages/sortable) from 7.0.2 to 10.0.0.
+- [Release notes](https://github.com/clauderic/dnd-kit/releases)
+- [Changelog](https://github.com/clauderic/dnd-kit/bl
+... [truncated 429 more chars] ...
+- test: enhance createSvgStr tests for SVG output and custom attributes
+- chore: clean up package-lock.json and package.json by removing unused dependencies
+- Merge branch 'main' of https://github.com/pdfme/pdfme
+- Update test.yml
+- Bump @typescript-eslint/eslint-plugin from 5.62.0 to 8.25.0 (#735)
+
+* Bump @typescript-eslint/eslint-plugin from 5.62.0 to 8.25.0
+
+Bumps [@typescript-eslint/eslint-plugin](https://github.com/typescript-eslint/typescript-eslint/tree/HEAD/packages/eslint-plugin) from 5.62.0 to 8.25.0.
+- [Release notes
+... [truncated 1,527 more chars] ...
+- Add playground tests to publish-commit and publish-release workflows (#760)
+
+Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+Co-authored-by: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Merge branch 'main' of https://github.com/pdfme/pdfme
+- Merge branch 'main' of https://github.com/pdfme/pdfme
+- feat: enhance GitHub Actions workflow to support /retest command and update dependencies
+- Bump antd from 5.24.0 to 5.24.2 (#752)
+
+* Bump antd from 5.24.0 to 5.24.2
+
+Bumps [antd](https://github.com/ant-design/ant-design) from 5.24.0 to 5.24.2.
+- [Release notes](https://github.com/ant-design/ant-design/releases)
+- [Changelog](https://github.com/ant-design/ant-design/blob/master/CHANGELOG.e
+... [truncated 553 more chars] ...
+- feat: trigger tests on issue comments with '/retest' command
+- Bump @dnd-kit/sortable from 7.0.2 to 10.0.0 (#732)
+
+Bumps [@dnd-kit/sortable](https://github.com/clauderic/dnd-kit/tree/HEAD/packages/sortable) from 7.0.2 to 10.0.0.
+- [Release notes](https://github.com/clauderic/dnd-kit/releases)
+- [Changelog](https://github.com/clauderic/dnd-kit/blob/master/packag
+... [truncated 413 more chars] ...
+- Fix: Update fast-xml-parser import to work with both CommonJS and ESM
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+- Devin/1740448101 add e2e tests (#757)
+
+* Add E2E Testing with Puppeteer and Fix Syntax Errors
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+* Update package-lock.json
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+* Add playground test job to GitHub Actions workflow
+
+... [truncated 1,551 more chars] ...
+- Fix TS2835 (#762)
+
+* tmp
+
+* chore: update TypeScript configuration to use ESNext module and resolution
+
+* fix: update remaining imports with .js extensions and tsconfig files with nodenext
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+---------
+
+Co-authored-by: Devin AI <158243242+d
+... [truncated 50 more chars] ...
+- Fix failing tests in Dependabot PRs (#758)
+
+* Update @typescript-eslint packages to support eslint 9.x.x and add lucide-react mock for tests
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda0729@gmail.com>
+
+* Add script to fix all failing Dependabot PRs
+
+Co-Authored-By: Kyohei Fukuda <kyouhei.fukuda072
+... [truncated 797 more chars] ...
+- Bump @types/node from 22.10.3 to 22.13.5 in /website (#740)
+
+Bumps [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/node) from 22.10.3 to 22.13.5.
+- [Release notes](https://github.com/DefinitelyTyped/DefinitelyTyped/releases)
+- [Commits](https://github.com/DefinitelyT
+... [truncated 327 more chars] ...
+- Bump react-dom from 18.2.0 to 19.0.0 in /website (#751)
+
+Bumps [react-dom](https://github.com/facebook/react/tree/HEAD/packages/react-dom) from 18.2.0 to 19.0.0.
+- [Release notes](https://github.com/facebook/react/releases)
+- [Changelog](https://github.com/facebook/react/blob/main/CHANGELOG.md)
+- [C
+... [truncated 354 more chars] ...
+- Bump lucide-react from 0.469.0 to 0.475.0 in /website (#749)
+
+Bumps [lucide-react](https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react) from 0.469.0 to 0.475.0.
+- [Release notes](https://github.com/lucide-icons/lucide/releases)
+- [Commits](https://github.com/lucide-icons/lucide/co
+... [truncated 316 more chars] ...
+- Update test.yml
+- Bump rimraf from 3.0.2 to 6.0.1 (#739)
+
+Bumps [rimraf](https://github.com/isaacs/rimraf) from 3.0.2 to 6.0.1.
+- [Changelog](https://github.com/isaacs/rimraf/blob/main/CHANGELOG.md)
+- [Commits](https://github.com/isaacs/rimraf/compare/v3.0.2...v6.0.1)
+
+---
+updated-dependencies:
+- dependency-name: rim
+... [truncated 225 more chars] ...
+- refactor: simplify GitHub Actions workflow by removing redundant steps and conditions
+- Bump typescript from 5.7.2 to 5.7.3 in /website (#736)
+
+Bumps [typescript](https://github.com/microsoft/TypeScript) from 5.7.2 to 5.7.3.
+- [Release notes](https://github.com/microsoft/TypeScript/releases)
+- [Changelog](https://github.com/microsoft/TypeScript/blob/main/azure-pipelines.release.yml)
+- 
+... [truncated 353 more chars] ...
+- Bump eslint-config-prettier from 8.10.0 to 10.0.2 (#759)
+
+Bumps [eslint-config-prettier](https://github.com/prettier/eslint-config-prettier) from 8.10.0 to 10.0.2.
+- [Release notes](https://github.com/prettier/eslint-config-prettier/releases)
+- [Changelog](https://github.com/prettier/eslint-config-p
+... [truncated 412 more chars] ...
+- Bump react from 18.2.0 to 19.0.0 in /website (#747)
+
+Bumps [react](https://github.com/facebook/react/tree/HEAD/packages/react) from 18.2.0 to 19.0.0.
+- [Release notes](https://github.com/facebook/react/releases)
+- [Changelog](https://github.com/facebook/react/blob/main/CHANGELOG.md)
+- [Commits](http
+... [truncated 334 more chars] ...
+- Bump esbuild from 0.19.12 to 0.25.0 in /packages/ui (#737)
+
+Bumps [esbuild](https://github.com/evanw/esbuild) from 0.19.12 to 0.25.0.
+- [Release notes](https://github.com/evanw/esbuild/releases)
+- [Changelog](https://github.com/evanw/esbuild/blob/main/CHANGELOG-2024.md)
+- [Commits](https://github.co
+... [truncated 319 more chars] ...
+
+Metadata: Q merged 18 day(s) after P; Q conventional-commit type = fix.
+Between P and Q, 0 other PR(s) merged that also touched the shared file(s) (so some unchanged context in Q's patch may be their work, not P's); see each file's [P-overlap] note for whether Q's own edits actually land on lines P introduced.
+
+SHARED FILES CHANGED BY BOTH P AND Q:
+File: packages/schemas/__tests__/utils.test.ts
+  [P-overlap] Q deletes/replaces 2 line(s) P introduced -> Q directly edits a line P wrote. (Q-removes-on-P=2, P-lines-in-Q-context=0, Q-substantive-lines=55)
+--- P's change to this file ---
+@@ -1,6 +1,6 @@
+ import { Schema, mm2pt, pt2mm } from '@pdfme/common';
+-import { convertForPdfLayoutProps, rotatePoint, hex2RgbColor, createSvgStr } from '../src/utils';
+-import {  SquareCheck } from 'lucide';
++import { convertForPdfLayoutProps, rotatePoint, hex2RgbColor, createSvgStr } from '../src/utils.js';
++import { SquareCheck, IconNode } from 'lucide';
+ 
+ describe('hex2RgbColor', () => {
+   it('should convert hex to rgb', () => {
+@@ -163,7 +163,80 @@ describe('convertForPdfLayoutProps', () => {
+   });
+ });
+ 
+-it('createSvgStr', () => {
+-  const icon = createSvgStr(SquareCheck, { stroke: 'currentColor' });
+-  expect(icon).toBeTruthy();
++describe('createSvgStr', () => {
++  it('should convert a Lucide icon to SVG string', () => {
++    const icon = createSvgStr(SquareCheck, { stroke: 'currentColor' });
++    expect(icon).toBeTruthy();
++    expect(icon).toContain('<svg');
++    expect(icon).toContain('stroke="currentColor"');
++    expect(icon).toContain('</svg>');
++  });
++
++  it('should merge custom attributes with SVG element', () => {
++    const icon = createSvgStr(SquareCheck, { 
++      stroke: 'red', 
++      fill: 'blue',
++      width: '24',
++      height: '24'
++    });
++    exp
+... [truncated 2,022 more chars] ...
+--- Q's change to this file ---
+@@ -1,6 +1,6 @@
+ import { Schema, mm2pt, pt2mm } from '@pdfme/common';
+-import { convertForPdfLayoutProps, rotatePoint, hex2RgbColor, createSvgStr } from '../src/utils';
+-import {  SquareCheck } from 'lucide';
++import { convertForPdfLayoutProps, rotatePoint, hex2RgbColor, createSvgStr } from '../src/utils.js';
++import { SquareCheck, IconNode } from 'lucide';
+ 
+ describe('hex2RgbColor', () => {
+   it('should convert hex to rgb', () => {
+@@ -163,7 +163,80 @@ describe('convertForPdfLayoutProps', () => {
+   });
+ });
+ 
+-it('createSvgStr', () => {
+-  const icon = createSvgStr(SquareCheck, { stroke: 'currentColor' });
+-  expect(icon).toBeTruthy();
++describe('createSvgStr', () => {
++  it('should convert a Lucide icon to SVG string', () => {
++    const icon = createSvgStr(SquareCheck, { stroke: 'currentColor' });
++    expect(icon).toBeTruthy();
++    expect(icon).toContain('<svg');
++    expect(icon).toContain('stroke="currentColor"');
++    expect(icon).toContain('</svg>');
++  });
++
++  it('should merge custom attributes with SVG element', () => {
++    const icon = createSvgStr(SquareCheck, { 
++      stroke: 'red', 
++      fill: 'blue',
++      width: '24',
++      height: '24'
++    });
++    exp
+... [truncated 2,022 more chars] ...
+
+File: .github/workflows/publish-release.yml
+  [P-overlap] (doc/data file -- a change here is not a code-defect repair) Q changes real code but none of P's added lines; 1 of P's lines appear only as unchanged context. (Q-removes-on-P=0, P-lines-in-Q-context=1, Q-substantive-lines=18)
+--- P's change to this file ---
+@@ -42,3 +42,27 @@ jobs:
+         run: npm publish --workspaces --access public --tag ${{ env.NPM_TAG }}
+         env:
+           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
++
++  playground-test:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++
++      - uses: actions/setup-node@v3
++        with:
++          node-version: '20'
++
++      - name: Install dependencies and build project
++        run: |
++          npm ci
++          npm run build
++
++      - name: Run playground tests
++        run: |
++          cd playground
++          npm install
++          npm run test
++        env:
++          CI: true
+--- Q's change to this file ---
+@@ -42,3 +42,27 @@ jobs:
+         run: npm publish --workspaces --access public --tag ${{ env.NPM_TAG }}
+         env:
+           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
++
++  playground-test:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++
++      - uses: actions/setup-node@v3
++        with:
++          node-version: '20'
++
++      - name: Install dependencies and build project
++        run: |
++          npm ci
++          npm run build
++
++      - name: Run playground tests
++        run: |
++          cd playground
++          npm install
++          npm run test
++        env:
++          CI: true
+
+(+2 more shared file(s) omitted)
+
+### Example 9 -- GOLD LABEL: Unrelated/mislabeled
+Earlier PR  P: "Update chat.agent.maxRequests recommendation from 50 to 100"
+P description:
+This PR updates the recommended value for `chat.agent.maxRequests` from 50 to 100 to better accommodate heavy usage scenarios.
+
+## Changes Made
+
+- **README.md**: Updated the recommendation from `50` to `100` and revised the explanation text
+- **.vscode/settings.json**: Updated the configuration value from `50` to `100`
+
+## Rationale
+
+The previous recommendation of 50 iterations could sometimes be exceeded when there's heavy activity, requiring users to constantly confirm continuation. Setting it to 100 provides a better buffer while still being reasonable - as noted in the updated documentation, "100 要超標就很有難度了" (it would be very difficult to exceed 100).
+
+This change helps users avoid frequent interruptions during complex Agent Mode operations while maintaining practical limits.
+
+Fixes #19.
+
+<!-- START COPILOT CODING AGENT TIPS -->
+---
+
+💬 Share your feedback on Copilot coding agent for the chance to win a $200 gift card! Click [here](https://survey.alchemer.com/s3/8343779/Copilot-Coding-agent) to start the survey.
+P commit messages:
+- Update chat.agent.maxRequests from 50 to 100
+
+Co-authored-by: doggy8088 <88981+doggy8088@users.noreply.github.com>
+- Initial plan for issue
+
+Later PR  Q: "Update accessibility.voice.speechTimeout from 1.2s to 10s for better speech input experience"
+Q description:
+The current `accessibility.voice.speechTimeout` setting of 1200ms (1.2 seconds) is too short for comfortable voice input usage. Users often get interrupted mid-sentence when they pause to think, causing accidental submissions.
+
+## Changes Made
+
+- **Settings**: Updated `accessibility.voice.speechTimeout` from `1200` to `10000` in `.vscode/settings.json`
+- **Documentation**: Updated README.md to reflect the new 10-second timeout value
+- **User Experience**: Enhanced explanation to clarify that users can still press Enter to submit manually after speaking
+
+## Benefits
+
+- **More thinking time**: 10 seconds allows users to pause and think while speaking without accidental submissions
+- **Better for slow speakers**: Accommodates users who speak more slowly or need time to formulate thoughts
+- **Handles speech hesitation**: Works well for users who stutter or have natural speech pauses
+- **Manual control preserved**: Users can still press Enter to submit immediately after speaking
+
+The new timeout provides a much better balance between usability and functionality, making voice input more natural and less frustrating to use.
+
+Fixes #22.
+
+<!-- START COPILOT CODING AGENT TIPS -->
+---
+
+💬 Share your feedback on Copilot coding agent for the chance to win a $200 gift card! Click [here](https://survey.alchemer.com/s3/8343779/Copilot-Coding-agent) to start the survey.
+Q commit messages:
+- Update accessibility.voice.speechTimeout from 1200ms to 10000ms for better speech input experience
+
+Co-authored-by: doggy8088 <88981+doggy8088@users.noreply.github.com>
+- Initial plan for issue
+
+Metadata: Q merged 4 day(s) after P; Q conventional-commit type = fix.
+Between P and Q, 0 other PR(s) merged that also touched the shared file(s) (so some unchanged context in Q's patch may be their work, not P's); see each file's [P-overlap] note for whether Q's own edits actually land on lines P introduced.
+
+SHARED FILES CHANGED BY BOTH P AND Q:
+File: README.md
+  [P-overlap] (doc/data file -- a change here is not a code-defect repair) Q's changed lines do not touch any line P introduced. (Q-removes-on-P=0, P-lines-in-Q-context=0, Q-substantive-lines=4)
+--- P's change to this file ---
+@@ -324,9 +324,9 @@ GitHub Copilot 的功能是透過安裝**擴充套件**來實現的，你需要
+ 
+         即便是 Visual Studio Code Insiders 版本，預設 Agent Mode 也是沒有啟用的，你必須手動啟用這個選項，才可以看見 Copilot Edit 中的功能。
+ 
+-      * `chat.agent.maxRequests` 設定為 `50`
++      * `chat.agent.maxRequests` 設定為 `100`
+ 
+-        預設 Agent Mode 在讓 Agent 自動作業的時候，預設只有 `15` 次迭代，對於一些比較複雜的工作，可能會需要你不斷的確認是否繼續。建議可以調高到 `50` 即可。也建議不要調的更多，因為設定更高時，複雜工作一樣不會表現的更好。
++        預設 Agent Mode 在讓 Agent 自動作業的時候，預設只有 `15` 次迭代，對於一些比較複雜的工作，可能會需要你不斷的確認是否繼續。建議可以調高到 `100`，避免有時候量比較多就超標了。100 要超標就很有難度了。
+ 
+       * `github.copilot.chat.codesearch.enabled` 設定為 `true` (預覽功能)
+ 
+--- Q's change to this file ---
+@@ -388,11 +388,11 @@ GitHub Copilot 的功能是透過安裝**擴充套件**來實現的，你需要
+ 
+         代表你在說 `Hey Code` 時會在 Copilot 聊天視窗互動。可設定 `off` 關閉此功能。
+ 
+-      * `accessibility.voice.speechTimeout` 設定為 `1200`
++      * `accessibility.voice.speechTimeout` 設定為 `10000`
+ 
+-        設定語音輸入後可停頓的時間為 1200 毫秒。
++        設定語音輸入後可停頓的時間為 10000 毫秒。
+ 
+-        有些人講話比較慢，一句話講到一半會想很久，這時就要調高一點，不然只要停頓 1.2 秒就送出了！
++        有些人講話比較慢，一句話講到一半會想很久，這時就要調高一點，不然預設只要停頓 1.2 秒就送出了！現在調整為 10 秒讓你想個夠，講話結巴也沒問題。重點是，你講完話之後，直接按個 Enter 也能送出！
+ 
+       * `accessibility.voice.ignoreCodeBlocks` 設定為 `true` (Insiders)
+ 
+
+File: .vscode/settings.json
+  [P-overlap] (doc/data file -- a change here is not a code-defect repair) Q's changed lines do not touch any line P introduced. (Q-removes-on-P=0, P-lines-in-Q-context=0, Q-substantive-lines=2)
+--- P's change to this file ---
+@@ -112,7 +112,7 @@
+ 
+     // GitHub Copilot Chat - Agent Mode
+     "chat.agent.enabled": true,
+-    "chat.agent.maxRequests": 50,
++    "chat.agent.maxRequests": 100,
+     "github.copilot.chat.agent.runTasks": true,
+     "github.copilot.chat.codesearch.enabled": true,
+     "github.copilot.chat.newWorkspaceCreation.enabled": true,
+--- Q's change to this file ---
+@@ -136,7 +136,7 @@
+     "accessibility.voice.autoSynthesize": "off",
+     // accessibility.voice.keywordActivation 預設為 off，習慣用語音輸入可以改為 chatInContext
+     // "accessibility.voice.keywordActivation": "chatInContext",
+-    "accessibility.voice.speechTimeout": 1200,
++    "accessibility.voice.speechTimeout": 10000,
+     "accessibility.voice.ignoreCodeBlocks": true,
+ 
+     // Live Preview
+
+Now judge the new pair the user provides. Call submit_judgment with your label, confidence, a short rationale, and the decisive shared files.

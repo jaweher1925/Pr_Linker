@@ -1,0 +1,16 @@
+sample 50 PRs: 50 AI PRs, 120 pairs  (labels_50PRs_120pairs.xlsx)
+GitHub: 160 PRs already downloaded, 9 to download
+   9/9
+
+====================================================================================================
+ R3 vs R4 - 50 AI PRs, 120 pairs - ground truth = my labels
+====================================================================================================
+                method  pairs kept  real kept  of real precision precision 95% CI recall recall 95% CI    F1
+      R3 only (linker)         120          6        6      5.0%        1.9-10.6% 100.0%   54.1-100.0%  9.5%
+                    R4          30          6        6     20.0%        7.7-38.6% 100.0%   54.1-100.0% 33.3%
+R3 only - fix+refactor         120          8        8      6.7%        2.9-12.7% 100.0%   63.1-100.0% 12.5%
+     R4 - fix+refactor          30          8        8     26.7%       12.3-45.9% 100.0%   63.1-100.0% 42.1%
+
+R4 status: {'ok': 118, 'patch missing': 2}
+fixes/refactors removed by R4: 0
+saved: /sessions/rcw-011immsz2bzbznyegseniv3b/mnt/Desktop/final_Jaweher_thesis/Sprint4_Linker/6_Sample_50PRs/1_R4/output/R4_result_50PRs.xlsx

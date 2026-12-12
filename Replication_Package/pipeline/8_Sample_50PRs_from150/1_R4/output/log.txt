@@ -1,0 +1,20 @@
+sample from150 PRs: 50 AI PRs, 150 pairs  (labels_T001-T050_from150.xlsx)
+GitHub: 0 PRs already downloaded, 194 to download
+   40/194
+   80/194
+   120/194
+   160/194
+   194/194
+
+====================================================================================================
+ R3 vs R4 - from150 AI PRs, 150 pairs - ground truth = my labels
+====================================================================================================
+                method  pairs kept  real kept  of real precision precision 95% CI recall recall 95% CI    F1
+      R3 only (linker)         150          4        4      2.7%         0.7-6.7% 100.0%   39.8-100.0%  5.2%
+                    R4          37          4        4     10.8%        3.0-25.4% 100.0%   39.8-100.0% 19.5%
+R3 only - fix+refactor         150          5        5      3.3%         1.1-7.6% 100.0%   47.8-100.0%  6.5%
+     R4 - fix+refactor          37          4        5     10.8%        3.0-25.4%  80.0%    28.4-99.5% 19.0%
+
+R4 status: {'ok': 150}
+fixes/refactors removed by R4: 1 -> T002.3
+saved: /sessions/rcw-011immsz2bzbznyegseniv3b/mnt/Desktop/final_Jaweher_thesis/Sprint4_Linker/8_Sample_50PRs_from150/1_R4/output/R4_result_from150PRs.xlsx

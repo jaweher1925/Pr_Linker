@@ -1,0 +1,224 @@
+{
+"N013.1": {
+"src/ai/backend/client/cli/admin/export.py": [
+23,
+281,
+5
+],
+"src/ai/backend/common/dto/manager/export/__init__.py": [
+7,
+7,
+1
+],
+"src/ai/backend/common/dto/manager/export/sessions.py": [
+88,
+113,
+6
+],
+"src/ai/backend/common/dto/manager/export/users.py": [
+101,
+112,
+6
+],
+"src/ai/backend/manager/api/export/adapter.py": [
+156,
+296,
+13
+],
+"src/ai/backend/manager/repositories/export/reports/session.py": [
+34,
+58,
+4
+],
+"src/ai/backend/manager/repositories/export/reports/user.py": [
+53,
+63,
+4
+],
+"src/ai/backend/manager/services/export/processors.py": [
+34,
+34,
+1
+]
+},
+"N015.1": {
+"csrc/src/flash_attention_fwd_kernel.h": [
+457,
+570,
+2
+]
+},
+"N018.3": {
+"pipelex/libraries/pipe/pipe_library.py": [
+10,
+69,
+5
+]
+},
+"N021.1": {},
+"N041.3": {
+".claude/skills/copilot/poll.sh": [
+4,
+17,
+7
+]
+},
+"T028.1": {
+"ui-v2/e2e/blocks/blocks.spec.ts": [
+188,
+255,
+10
+]
+},
+"T039.3": {
+"dev/check_whitespace_only.py": [
+30,
+96,
+4
+]
+},
+"T040.3": {
+"sre-agent/.claude/skills/infrastructure-docker/scripts/container_exec.py": [
+4,
+45,
+31
+],
+"sre-agent/.claude/skills/infrastructure-docker/scripts/container_inspect.py": [
+53,
+54,
+2
+],
+"sre-agent/.claude/skills/infrastructure-docker/scripts/docker_runner.py": [
+7,
+7,
+1
+],
+"sre-agent/.claude/skills/project-jira/scripts/jira_client.py": [
+9,
+11,
+2
+]
+},
+"T046.2": {},
+"T046.3": {
+"sleap/gui/learning/configs.py": [
+75,
+779,
+6
+]
+},
+"T086.3": {},
+"T093.3": {
+"src/apm_cli/drift.py": [
+195,
+195,
+1
+],
+"tests/unit/test_install_update.py": [
+109,
+201,
+2
+]
+},
+"T098.2": {
+"src/basic_memory/repository/entity_repository.py": [
+145,
+246,
+4
+],
+"tests/repository/test_entity_repository_upsert.py": [
+247,
+247,
+1
+]
+},
+"T113.1": {
+"src/ai/backend/manager/registry.py": [
+2223,
+2223,
+1
+],
+"src/ai/backend/manager/repositories/fair_share/db_source/db_source.py": [
+42,
+1505,
+17
+],
+"src/ai/backend/manager/repositories/resource_preset/db_source/db_source.py": [
+36,
+442,
+25
+],
+"src/ai/backend/manager/repositories/scaling_group/db_source/db_source.py": [
+6,
+366,
+15
+],
+"src/ai/backend/manager/repositories/scheduler/db_source/db_source.py": [
+62,
+3223,
+16
+],
+"src/ai/backend/manager/sokovan/scheduler/hooks/status.py": [
+112,
+113,
+2
+]
+},
+"T114.1": {
+"skyvern-frontend/src/routes/credentials/CredentialsModal.tsx": [
+474,
+996,
+8
+]
+},
+"T123.2": {
+"firebase_bridge.py": [
+196,
+266,
+5
+]
+},
+"T124.2": {
+"src/levanter/main/sample_lm.py": [
+114,
+128,
+6
+]
+},
+"T134.1": {
+"src/notebooklm/cli/chat.py": [
+300,
+419,
+54
+],
+"tests/integration/cli_vcr/test_chat.py": [
+51,
+73,
+11
+],
+"tests/integration/test_chat.py": [
+23,
+138,
+53
+],
+"tests/unit/cli/test_chat.py": [
+30,
+177,
+22
+]
+},
+"T136.1": {
+"sshpilot/file_manager_window.py": [
+649,
+653,
+4
+]
+},
+"T150.2": {
+"slack-bot/app.py": [
+5025,
+5418,
+27
+]
+}
+}

@@ -1,0 +1,6 @@
+agent PRs with >= 1 follow-up (30 days): 10,177; excluded 250 already used -> 9,927 left
+quota per agent: {'Claude_Code': 602, 'OpenAI_Codex': 181, 'Copilot': 131, 'Devin': 61, 'Cursor': 23, 'Google_Jules': 2}
+sample: 1000 agent PRs, 2335 pairs
+GitHub: 0 PRs already downloaded, 2904 to download
+   80/2904
+   160/2904
